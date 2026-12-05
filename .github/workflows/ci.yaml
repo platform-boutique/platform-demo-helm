@@ -248,7 +248,7 @@ jobs:
           path: rendered
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: ${{ env.COSIGN_VERSION }}
 
@@ -382,14 +382,14 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: platform-boutique/platform-demo-workflows/.github/workflows/secret-scan.yaml@9e7a60340fa0720de3fdd72147342e9f5abcbbd3 # v3.6.0
+    uses: platform-boutique/platform-demo-workflows/.github/workflows/secret-scan.yaml@4e25ad45aa4672355cde027a2a053c956f38576f # v3.8.0
 
   workflows:
     needs: [classify]
     if: needs.classify.outputs.lane == 'full'
     permissions:
       contents: read
-    uses: platform-boutique/platform-demo-workflows/.github/workflows/workflow-lint.yaml@9e7a60340fa0720de3fdd72147342e9f5abcbbd3 # v3.6.0
+    uses: platform-boutique/platform-demo-workflows/.github/workflows/workflow-lint.yaml@4e25ad45aa4672355cde027a2a053c956f38576f # v3.8.0
 
   # ─── the one required check ───────────────────────────────────────────────
 
