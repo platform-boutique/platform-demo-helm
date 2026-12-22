@@ -1,15 +1,11 @@
 # The stage observability stack (chart observability, namespace stage-monitoring). Tenants: stage.
-# REPLACE <ACCOUNT_ID> with the AWS account id. Role: infra-terraform output `observability_role_arns`; bucket names: the rule of
-# modules/observability-buckets (platform-demo-obs-<stack>-<backend>-<account id>).
+# Bucket names: the rule of infra-terraform modules/observability-buckets (platform-demo-obs-<stack>-<backend>-7211f98b, a fixed suffix).
 # Volume sizes and requests are a first proposal (OB-12), to be tuned after the load test.
 mimir:
-  serviceAccount:
-    annotations:
-      eks.amazonaws.com/role-arn: &role arn:aws:iam::<ACCOUNT_ID>:role/platform-demo-observability-stage
   buckets:
-    blocks: platform-demo-obs-stage-mimir-blocks-<ACCOUNT_ID>
-    ruler: platform-demo-obs-stage-mimir-ruler-<ACCOUNT_ID>
-    alertmanager: platform-demo-obs-stage-mimir-alertmanager-<ACCOUNT_ID>
+    blocks: platform-demo-obs-stage-mimir-blocks-7211f98b
+    ruler: platform-demo-obs-stage-mimir-ruler-7211f98b
+    alertmanager: platform-demo-obs-stage-mimir-alertmanager-7211f98b
   persistence: { size: 10Gi }
   resources:
     requests: { cpu: 100m, memory: 512Mi }
@@ -19,12 +15,9 @@ loki:
   loki:
     storage:
       bucketNames:
-        chunks: &loki platform-demo-obs-stage-loki-<ACCOUNT_ID>
+        chunks: &loki platform-demo-obs-stage-loki-7211f98b
         ruler: *loki
         admin: *loki
-  serviceAccount:
-    annotations:
-      eks.amazonaws.com/role-arn: *role
   singleBinary:
     persistence: { size: 10Gi }
     resources:
@@ -36,24 +29,18 @@ tempo:
     storage:
       trace:
         s3:
-          bucket: platform-demo-obs-stage-tempo-<ACCOUNT_ID>
+          bucket: platform-demo-obs-stage-tempo-7211f98b
     resources:
       requests: { cpu: 50m, memory: 256Mi }
       limits: { memory: 1Gi }
-  serviceAccount:
-    annotations:
-      eks.amazonaws.com/role-arn: *role
   persistence: { size: 10Gi }
 
 pyroscope:
   pyroscope:
-    serviceAccount:
-      annotations:
-        eks.amazonaws.com/role-arn: *role
     structuredConfig:
       storage:
         s3:
-          bucket_name: platform-demo-obs-stage-pyroscope-<ACCOUNT_ID>
+          bucket_name: platform-demo-obs-stage-pyroscope-7211f98b
     persistence:
       size: 10Gi
     resources:

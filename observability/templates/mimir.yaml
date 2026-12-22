@@ -55,18 +55,6 @@ limits:
   compactor_blocks_retention_period: {{ .Values.mimir.retention }}
 {{- end }}
 apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: mimir
-  labels:
-    {{- toYaml $labels | nindent 4 }}
-  {{- with $m.serviceAccount.annotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-automountServiceAccountToken: false # the S3 role uses its own projected token, added by EKS
----
-apiVersion: v1
 kind: ConfigMap
 metadata:
   name: mimir
@@ -121,7 +109,7 @@ spec:
       annotations:
         checksum/config: {{ include "observability.mimirConfig" . | sha256sum }}
     spec:
-      serviceAccountName: mimir
+      serviceAccountName: mimir # Terraform's, with the stack's IAM role
       automountServiceAccountToken: false
       priorityClassName: {{ $m.priorityClassName }}
       nodeSelector:

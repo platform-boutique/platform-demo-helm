@@ -13,6 +13,10 @@ namespaces:
   # created by Terraform, adopted here
   - { name: argocd, podSecurity: baseline, tenant: platform }
   - { name: external-secrets, podSecurity: privileged, tenant: platform }   # Terraform labels it baseline; the webhook runs with hostNetwork, which baseline forbids
+  # observability stacks of stage and prod (INFRA-PLAN OB-2; chart observability): created by Terraform with their service accounts,
+  # adopted here. Platform namespaces: platform pool, class platform-low
+  - { name: stage-monitoring, podSecurity: restricted, tenant: platform }
+  - { name: prod-monitoring, podSecurity: restricted, tenant: platform }
   # security layer
   - { name: kyverno, tenant: platform }              # admission controller with hostNetwork
   - { name: reloader, podSecurity: baseline, tenant: platform }
@@ -24,9 +28,6 @@ namespaces:
   - { name: sso, podSecurity: baseline, tenant: platform }
   - { name: backstage, podSecurity: baseline, tenant: platform }
   - { name: strimzi-system, podSecurity: restricted, tenant: platform }   # Strimzi operator (chart from gitops/layers/platform)
-  # observability stacks of stage and prod (INFRA-PLAN OB-2; chart observability). Platform namespaces: platform pool, class platform-low
-  - { name: stage-monitoring, podSecurity: restricted, tenant: platform }
-  - { name: prod-monitoring, podSecurity: restricted, tenant: platform }
   # Kafka per environment (INFRA-PLAN I-11, chart strimzi-kafka). No `profile: workload` yet: the strict image rules would refuse the
   # Strimzi images (rules per namespace type: I-09, P3-11). The tenant places the brokers on the environment's node pool.
   - { name: dev-kafka, podSecurity: restricted, tenant: dev }
