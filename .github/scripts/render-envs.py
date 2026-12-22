@@ -20,7 +20,10 @@ It also fails (with ::error:: lines) when
   - two environments share a namespace, or two Argo CD Applications would get the same name;
   - a shop namespace is missing from cluster-bootstrap, policies (scopes.workload), external-secrets-config (allowedNamespaces,
     shop.environments), the AppProjects (workloads, platform, secrets) or the gateway routes, or carries different labels than
-    the other shop namespaces. A namespace missing from one of those lists would silently get no policy / no secret / no route.
+    the other shop namespaces. A namespace missing from one of those lists would silently get no policy / no secret / no route;
+  - Kafka (add-ons of the chart strimzi-kafka and the Strimzi operator Application) is not wired completely: a namespace it writes to
+    is missing from allowedNamespaces of external-secrets-config or from the AppProject `platform`, the operator does not watch exactly
+    the Kafka namespaces, or the brokers are placed on another node pool or priority class than the tenant of their namespace gets.
 """
 import glob
 import os
@@ -265,6 +268,70 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
         error(f"gitops/apps/appproject-platform.yaml: destination namespace '{ns}' is missing (a gateway namespace)")
     for ns in sorted(gateway_namespaces - declared):
         error(f"gateway namespace '{ns}' is not declared in clusters/{cluster}/values/cluster-bootstrap.yaml")
+
+# ─── Kafka: the strimzi-kafka add-ons and the operator are wired to the lists that must know their namespaces ─────────────
+KAFKA_CHART = "strimzi-kafka"
+OPERATOR_APP = "gitops/layers/platform/application-strimzi-operator.yaml"
+for cluster_dir in sorted(glob.glob("clusters/*/")):
+    cluster = os.path.basename(cluster_dir.rstrip("/"))
+    path = os.path.join(cluster_dir, "addons.yaml")
+    boot = f"clusters/{cluster}/values/cluster-bootstrap.yaml"
+    kafka_addons = [e for e in ((load(path) or []) if os.path.exists(path) else []) if e["chart"] == KAFKA_CHART]
+    if not kafka_addons or not os.path.exists(boot):
+        continue
+    declared = {n["name"]: n for n in (load(boot) or {}).get("namespaces", [])}
+    esc_allowed = set(chart_values("external-secrets-config", cluster).get("allowedNamespaces", []))
+    platform_dest = {d["namespace"] for d in load("gitops/apps/appproject-platform.yaml")["spec"].get("destinations", [])}
+    tenants = chart_values("policies", cluster).get("placement", {}).get("tenants", {})
+
+    def known(ns, where):
+        if ns not in declared and where == "cluster-bootstrap":
+            error(f"Kafka namespace '{ns}' is not declared in {boot}")
+        if where == "secrets" and ns not in esc_allowed:
+            error(f"namespace '{ns}' (written by {KAFKA_CHART}) is missing from allowedNamespaces of external-secrets-config: the ClusterSecretStore would refuse its ExternalSecrets")
+        if where == "project" and ns not in platform_dest:
+            error(f"gitops/apps/appproject-platform.yaml: destination namespace '{ns}' is missing ({KAFKA_CHART} writes there)")
+
+    for e in kafka_addons:
+        app, kns = e["app"], e["namespace"]
+        rendered_file = os.path.join(out, f"cluster-{cluster}-{app}.yaml")
+        if not os.path.exists(rendered_file):
+            continue  # the render failed: already an error
+        docs = [d for d in yaml.safe_load_all(open(rendered_file)) if d]
+        for ns in sorted({d["metadata"]["namespace"] for d in docs if d.get("metadata", {}).get("namespace")} | {kns}):
+            if ns == kns:
+                known(ns, "cluster-bootstrap")
+            known(ns, "secrets")
+            known(ns, "project")
+        tenant = declared.get(kns, {}).get("tenant")
+        if tenant not in tenants:
+            error(f"{boot}: Kafka namespace '{kns}' needs a tenant that policies/values.yaml `placement.tenants` knows (has '{tenant}')")
+            continue
+        want = tenants[tenant]
+        for pool in (d for d in docs if d.get("kind") == "KafkaNodePool"):
+            pod = pool["spec"]["template"]["pod"]
+            tol = [t.get("value") for t in pod.get("tolerations", [])]
+            if tol != [want["pool"]]:
+                error(f"{app}: the brokers tolerate pool {tol} but tenant '{tenant}' of '{kns}' runs on pool '{want['pool']}' (clusters/{cluster}/values/{app}.yaml `placement`)")
+            if pod.get("priorityClassName") != want["priorityClass"]:
+                error(f"{app}: the brokers use priority class '{pod.get('priorityClassName')}' but tenant '{tenant}' gets '{want['priorityClass']}' (the placement policy would refuse the pod)")
+
+    # the operator: pinned chart, exactly the Kafka namespaces watched, its own namespace known, platform placement
+    if os.path.exists(OPERATOR_APP):
+        op = load(OPERATOR_APP)
+        src, dest = op["spec"]["source"], op["spec"]["destination"]["namespace"]
+        if not re.fullmatch(r"\d+\.\d+\.\d+", str(src.get("targetRevision", ""))):
+            error(f"{OPERATOR_APP}: targetRevision must be an exact chart version, not '{src.get('targetRevision')}'")
+        values = src.get("helm", {}).get("valuesObject", {})
+        if sorted(values.get("watchNamespaces", [])) != sorted(e["namespace"] for e in kafka_addons):
+            error(f"{OPERATOR_APP}: watchNamespaces {values.get('watchNamespaces')} must be exactly the namespaces of the {KAFKA_CHART} add-ons ({[e['namespace'] for e in kafka_addons]})")
+        known(dest, "cluster-bootstrap")
+        known(dest, "project")
+        plat = tenants.get(declared.get(dest, {}).get("tenant"), {})
+        if values.get("nodeSelector", {}).get("platform.demo/pool") != plat.get("pool") or values.get("priorityClassName") != plat.get("priorityClass"):
+            error(f"{OPERATOR_APP}: nodeSelector and priorityClassName must equal the placement of tenant '{declared.get(dest, {}).get('tenant')}' ({plat.get('pool')}, {plat.get('priorityClass')})")
+        if src["repoURL"] not in load("gitops/apps/appproject-platform.yaml")["spec"]["sourceRepos"]:
+            error(f"gitops/apps/appproject-platform.yaml: sourceRepos does not list {src['repoURL']} (the Strimzi operator chart)")
 
 # AppProject destinations (cluster `in-cluster` unless an entry names another one, which the projects must then list explicitly).
 for project, needs in (("workloads", "every shop namespace"), ("platform", "the namespaces of the shop routes"), ("secrets", "the shop credentials")):

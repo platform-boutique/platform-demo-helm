@@ -13,7 +13,27 @@ operator:
   namespace: external-secrets
 
 # Only these namespaces may use the ClusterSecretStores (otherwise any namespace could read /platform-demo/* from SSM).
-allowedNamespaces: [backstage, sso, argocd, kyverno, platform-demo, dev-platform-demo, stage-platform-demo]
+allowedNamespaces:
+  - backstage
+  - sso
+  - argocd
+  - kyverno
+  - platform-demo
+  - dev-platform-demo
+  - stage-platform-demo
+  # chart strimzi-kafka: the KafkaUser passwords (<env>-kafka) and the credentials of the services that use Kafka (<env>-<service>)
+  - dev-kafka
+  - stage-kafka
+  - prod-kafka
+  - dev-checkout-service
+  - dev-order-service
+  - dev-email-service
+  - stage-checkout-service
+  - stage-order-service
+  - stage-email-service
+  - prod-checkout-service
+  - prod-order-service
+  - prod-email-service
 
 # Prefix of every parameter (Terraform and the people who type the secrets use the same one).
 ssmPrefix: /platform-demo

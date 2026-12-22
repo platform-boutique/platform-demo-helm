@@ -1,0 +1,88 @@
+{{- /*
+The Kafka cluster: KRaft (no ZooKeeper), one internal TLS listener with SCRAM-SHA-512, ACL authorization, no automatic topic creation.
+Strimzi creates the cluster CA and the broker certificates itself; the public part of the CA is the Secret <name>-cluster-ca-cert.
+*/ -}}
+{{- $v := .Values }}
+{{- $name := $v.clusterName }}
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "sk.ns" . }}
+  labels:
+    {{- include "sk.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  kafka:
+    version: {{ $v.version | quote }}
+    listeners:
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+        authentication:
+          type: scram-sha-512
+    authorization:
+      type: simple
+    {{- if $v.brokers.zoneSpread }}
+    rack:
+      type: topology-label
+      topologyKey: topology.kubernetes.io/zone
+    {{- end }}
+    config:
+      auto.create.topics.enable: false
+      default.replication.factor: {{ $v.replicationFactor }}
+      min.insync.replicas: {{ $v.minInsyncReplicas }}
+      offsets.topic.replication.factor: {{ $v.replicationFactor }}
+      transaction.state.log.replication.factor: {{ $v.replicationFactor }}
+      transaction.state.log.min.isr: {{ $v.minInsyncReplicas }}
+  entityOperator:
+    topicOperator:
+      resources:
+        {{- toYaml $v.entityOperator.resources | nindent 8 }}
+    userOperator:
+      resources:
+        {{- toYaml $v.entityOperator.resources | nindent 8 }}
+    template:
+      pod:
+        {{- include "sk.placement" . | nindent 8 }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: brokers
+  namespace: {{ include "sk.ns" . }}
+  labels:
+    strimzi.io/cluster: {{ $name }}
+    {{- include "sk.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  replicas: {{ $v.brokers.replicas }}
+  roles: [controller, broker]
+  storage:
+    type: persistent-claim
+    size: {{ $v.brokers.storage.size }}
+    {{- with $v.brokers.storage.class }}
+    class: {{ . }}
+    {{- end }}
+    deleteClaim: {{ $v.brokers.storage.deleteClaim }}
+  jvmOptions:
+    -Xms: {{ $v.brokers.jvmOptions.xms }}
+    -Xmx: {{ $v.brokers.jvmOptions.xmx }}
+  resources:
+    {{- toYaml $v.brokers.resources | nindent 4 }}
+  template:
+    pod:
+      {{- include "sk.placement" . | nindent 6 }}
+      {{- if $v.brokers.zoneSpread }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              strimzi.io/cluster: {{ $name }}
+              strimzi.io/pool-name: brokers
+      {{- end }}

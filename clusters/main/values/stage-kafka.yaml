@@ -1,0 +1,3 @@
+# Kafka of the stage environment (namespace stage-kafka): one broker, nothing replicated.
+environment: stage
+placement: { pool: nonprod, priorityClass: nonprod-stage }

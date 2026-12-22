@@ -1,0 +1,28 @@
+# strimzi-kafka
+
+Kafka of **one environment**, run by the Strimzi operator (INFRA-PLAN 5.7, KF-1 to KF-8). The chart is installed three times as an add-on
+(`clusters/main/addons.yaml`: `dev-kafka`, `stage-kafka`, `prod-kafka`) into the namespace `<env>-kafka`; the values of an environment are
+`clusters/main/values/<env>-kafka.yaml`, everything else is in `values.yaml`. The operator is not part of the chart: it is the Application
+`strimzi-operator` (`gitops/layers/platform/application-strimzi-operator.yaml`, wave 5, namespace `strimzi-system`, platform pool).
+
+| Resource | What |
+|---|---|
+| `Kafka` `shop` + `KafkaNodePool` `brokers` | KRaft, every node is broker and controller. dev, stage: 1 node. prod: 3 nodes, one per zone (rack awareness and a strict topology spread), replication factor 3, writes need 2 in sync. 5 GiB volume per node (default StorageClass). One internal TLS listener (`shop-kafka-bootstrap.<env>-kafka.svc:9093`) with SCRAM-SHA-512, ACL authorization, automatic topic creation off |
+| `KafkaTopic` `orders.placed` | 6 partitions, retention 1 day, no prefix (KF-8, I-08). The only topic; no service may create topics |
+| `KafkaUser` per service | `checkout-service`: Write, Describe on the topic. `order-service`, `email-service`: Read, Describe on the topic and Read on the group named like the service. No Create right |
+| `ExternalSecret` `<service>-kafka-password` (in `<env>-kafka`) | the user's password from Parameter Store `/platform-demo/<env>/kafka/<service>/password` |
+| in `<env>-<service>`: `kafka-credentials`, `kafka-ca` | `KAFKA_SASL_USERNAME` and `KAFKA_SASL_PASSWORD`; and `ca.crt`, the cluster CA's public certificate copied from `<env>-kafka` (KF-4). Needs the namespaces `<env>-<service>` (INFRA-PLAN P3-06) |
+
+Placement: the brokers and the Entity Operator carry the node affinity, the toleration and the priority class of the environment's pool
+(`placement`), which are also what Kyverno sets from the namespace's tenant; CI (`render-envs.py`) fails when the two differ.
+
+The service charts take it from there (INFRA-PLAN P4-01): `KAFKA_BROKERS=shop-kafka-bootstrap.<env>-kafka.svc.cluster.local:9093`,
+`KAFKA_SECURITY_PROTOCOL=SASL_SSL`, `KAFKA_SASL_MECHANISM=SCRAM-SHA-512`, the two keys of `kafka-credentials` as environment, `ca.crt` of
+`kafka-ca` mounted and named in `KAFKA_SSL_CA_FILE`, `KAFKA_TOPIC_PREFIX` empty, `KAFKA_CONSUMER_GROUP` equal to the ACL group.
+
+To add a service: one entry in `clients` (`service`, `access`, optionally `group` and `namespace`), its namespace in
+`external-secrets-config` (`allowedNamespaces`) and in the AppProject `platform`, and three SecureStrings (docs/secrets.md). CI checks the
+two lists.
+
+Local check: `helm template dev-kafka strimzi-kafka -n dev-kafka -f clusters/main/values/dev-kafka.yaml`. The local stack
+(`local/compose.secure.yaml`) is the same setup without Kubernetes.

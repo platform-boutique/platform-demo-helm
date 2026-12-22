@@ -1,0 +1,17 @@
+{{- /* The one topic of the shop (KF-3, KF-8, I-08): declared here, created by the Topic Operator. */ -}}
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: {{ .Values.topic.name }}
+  namespace: {{ include "sk.ns" . }}
+  labels:
+    strimzi.io/cluster: {{ .Values.clusterName }}
+    {{- include "sk.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  partitions: {{ .Values.topic.partitions }}
+  replicas: {{ .Values.replicationFactor }}
+  config:
+    retention.ms: {{ .Values.topic.retentionMs | int64 }}
+    min.insync.replicas: {{ .Values.minInsyncReplicas }}

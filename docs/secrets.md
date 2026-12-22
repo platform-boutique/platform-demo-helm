@@ -24,7 +24,7 @@ flowchart LR
 The operator runs as the ServiceAccount `external-secrets` in the namespace `external-secrets`, both created by Terraform; the account
 carries the IAM role that may read SSM `/platform-demo/*` and the RDS master secret, nothing else. The two `ClusterSecretStore`s
 (`aws-parameter-store`, `aws-secrets-manager`) sign in with that account's token, and only the namespaces `backstage`, `sso`, `argocd`,
-`kyverno` and the three shop namespaces (`platform-demo`, `stage-platform-demo`, `dev-platform-demo`) may use them (`allowedNamespaces`).
+`kyverno`, the three shop namespaces (`platform-demo`, `stage-platform-demo`, `dev-platform-demo`), the three Kafka namespaces (`<env>-kafka`) and the namespaces of the services that use Kafka (`<env>-checkout-service`, `<env>-order-service`, `<env>-email-service`) may use them (`allowedNamespaces`).
 
 ## Every SSM parameter
 
@@ -45,6 +45,7 @@ written by `infra/terraform` and must not be edited by hand.
 | `/platform-demo/{,stage/,dev/}order-db/postgres-password` | `<ns>/order-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the order-db StatefulSet and order-service of each environment (prod has no env segment: `/platform-demo/order-db/postgres-password`) | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
 | `/platform-demo/{,stage/,dev/}review-db/postgres-password` | `<ns>/review-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the review-db StatefulSet and review-service of each environment (prod has no env segment: `/platform-demo/review-db/postgres-password`) | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
 | `/platform-demo/{,stage/,dev/}user-db/postgres-password` | `<ns>/user-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the user-db StatefulSet and user-service of each environment (prod has no env segment: `/platform-demo/user-db/postgres-password`) | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
+| `/platform-demo/{prod,stage,dev}/kafka/{checkout-service,order-service,email-service}/password` (9 SecureStrings) | `<env>-kafka/<service>-kafka-password` `password` (the SCRAM password of the KafkaUser) and `<env>-<service>/kafka-credentials` `KAFKA_SASL_PASSWORD` (same value, read twice) | the Kafka of that environment (chart `strimzi-kafka`) and the service | typed | `openssl rand -hex 32` (a different value per service and environment; no commas, the services take it as it is) |
 | `/platform-demo/github/token` | `backstage/backstage-secrets` `GITHUB_TOKEN` | Backstage (catalog discovery, users and teams) | typed | GitHub fine-grained token (or GitHub App) owned by the organisation: read-only *Contents* and *Metadata* on all repositories, *Members* read on the organisation |
 | `/platform-demo/dockerhub/username` | `kyverno/dockerhub-read` (username) | Kyverno image-signature verification | typed | the Docker Hub user name |
 | `/platform-demo/dockerhub/token` | `kyverno/dockerhub-read` (password) | Kyverno | typed | Docker Hub: *Account settings, Personal access tokens*, permission **Public Repo Read-only** |
@@ -62,6 +63,11 @@ path, dev and stage have the environment name in it), so a leaked or rotated dev
 must exist before the first sync of the security layer finishes, like the others: an ExternalSecret is Healthy only once its Secret exists.
 The Secret has the same name in every shop namespace, so the charts need no per-environment setting. A new shop environment adds one
 entry to that list and one more SecureString (see [Environments](environments.md)).
+
+The Kafka cluster CA is not in Parameter Store: Strimzi creates it, and External Secrets copies its public certificate (`ca.crt` of
+`<env>-kafka/shop-cluster-ca-cert`) into `<env>-<service>/kafka-ca` through a `SecretStore` of the Kubernetes provider. The ServiceAccount
+that store signs in with may read that one Secret and nothing else in `<env>-kafka` (`strimzi-kafka/templates/clients.yaml`). The services
+read the file at start: a renewed CA reaches them only after a restart (annotate the Deployment for Reloader).
 
 Creating a typed parameter (the value never touches a file or the shell history; paste it when asked):
 
