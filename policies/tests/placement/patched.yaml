@@ -2,99 +2,99 @@ apiVersion: v1
 kind: Pod
 metadata: { name: prod-frontend, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: prod-ads, namespace: platform-demo, labels: { app.kubernetes.io/name: ad-service } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-low
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: stage-frontend, namespace: stage-platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: nonprod }
+  nodeSelector: { platform.demo/pool: nonprod }
   priorityClassName: nonprod-stage
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: nonprod, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: dev-ads, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: ad-service } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: nonprod }
+  nodeSelector: { platform.demo/pool: nonprod }
   priorityClassName: nonprod-dev
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: nonprod, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: platform-argocd, namespace: argocd, labels: { app.kubernetes.io/name: argocd-server } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: platform }
+  nodeSelector: { platform.demo/pool: platform }
   priorityClassName: platform-high
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: platform, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: platform-backstage, namespace: backstage, labels: { app.kubernetes.io/name: backstage } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: platform }
+  nodeSelector: { platform.demo/pool: platform }
   priorityClassName: platform-low
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: platform, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: prod-default-tolerations, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
   tolerations:
     - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
     - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: prod-already-placed, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: prod-own-class, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { topology.kubernetes.io/zone: eu-west-1a, node-restriction.kubernetes.io/pool: prod }
+  nodeSelector: { topology.kubernetes.io/zone: eu-west-1a, platform.demo/pool: prod }
   priorityClassName: prod-low
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
 kind: Pod
 metadata: { name: dev-wrong-pool, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: nonprod }
+  nodeSelector: { platform.demo/pool: nonprod }
   priorityClassName: nonprod-dev
-  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Equal, value: nonprod, effect: NoSchedule }]
+  tolerations: [{ key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }]
   containers: [{ name: c, image: i }]

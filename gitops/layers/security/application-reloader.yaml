@@ -37,9 +37,9 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: [ALL] }
             # Placement: the platform pool. Reloader is synced before Kyverno (wave 10 against 20), so the policy cannot set it.
-            nodeSelector: { node-restriction.kubernetes.io/pool: platform }
+            nodeSelector: { platform.demo/pool: platform }
             tolerations:
-              - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: platform, effect: NoSchedule }
+              - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
             priorityClassName: platform-low
             resources:
               requests: { cpu: 10m, memory: 32Mi }

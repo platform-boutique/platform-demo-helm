@@ -6,9 +6,9 @@
 # gives the platform tenant (policies/values.yaml `placement`); the class is created by cluster-bootstrap.
 global:
   nodeSelector:
-    node-restriction.kubernetes.io/pool: platform
+    platform.demo/pool: platform
   tolerations:
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: platform, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
   priorityClassName: platform-high
 
 # Only the admission, background and reports controllers are needed. Cleanup policies are not used yet.
