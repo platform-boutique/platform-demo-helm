@@ -1,7 +1,7 @@
 {{- if .Values.networkPolicy.enabled }}
 # Everything the portal talks to, and nothing else. Once a CiliumNetworkPolicy selects the pod, any egress not listed is denied.
 #   in:  the Cilium Gateway (browsers) on 7007
-#   out: DNS, the Kubernetes API (Kubernetes plugin), Argo CD's API, Hubble Relay, the internet on 443 (Dex through its public URL,
+#   out: DNS, the Kubernetes API (Kubernetes plugin), Argo CD's API, the internet on 443 (Dex through its public URL,
 #        GitHub catalog discovery) and the RDS PostgreSQL instance in the VPC on 5432. There is no in-cluster database any more.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -34,12 +34,6 @@ spec:
             app.kubernetes.io/name: argocd-server
       toPorts:
         - ports: [{ port: "8080", protocol: TCP }]
-    - toEndpoints:
-        - matchLabels:
-            "k8s:io.kubernetes.pod.namespace": kube-system
-            k8s-app: hubble-relay
-      toPorts:
-        - ports: [{ port: "4245", protocol: TCP }]
     - toEntities: [world]
       toPorts:
         - ports: [{ port: "443", protocol: TCP }]
