@@ -6,9 +6,9 @@
 # (the values the policy gives the platform tenant, policies/values.yaml `placement`). The chart's own affinity keeps the controller off
 # Karpenter's nodes. No webhooks, so the pod network is enough.
 #
-# AWS side from infra-terraform (stacks/platform): outputs karpenter_controller_role_arn (IRSA; trusts the service account
-# karpenter/karpenter only) and karpenter_queue_name. REPLACE <ACCOUNT_ID> with the AWS account id. The region is set explicitly: pods
-# cannot reach the instance metadata service (hop limit 1).
+# AWS side from infra-terraform (stacks/platform): the queue (output karpenter_queue_name), and the namespace karpenter with the
+# ServiceAccount karpenter, annotated with the controller role (IRSA; the role trusts karpenter/karpenter only). The chart must not create
+# the ServiceAccount, so no account id is in Git. The region is set explicitly: pods cannot reach the instance metadata service (hop limit 1).
 #
 # Destroy: infra-terraform scripts/destroy-prepare.sh deletes the NodePools first, so that no instance outlives the cluster.
 apiVersion: argoproj.io/v1alpha1
@@ -32,9 +32,8 @@ spec:
           clusterName: platform-demo
           interruptionQueue: platform-demo-karpenter
         serviceAccount:
+          create: false
           name: karpenter
-          annotations:
-            eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/platform-demo-karpenter-controller
         # One replica, as istiod (I-07); the chart's default is two.
         replicas: 1
         nodeSelector: { kubernetes.io/os: linux, platform.demo/pool: platform }

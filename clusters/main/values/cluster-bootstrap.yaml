@@ -12,13 +12,13 @@ namespaces:
   # created by Terraform, adopted here
   - { name: argocd, podSecurity: baseline, tenant: platform }
   - { name: external-secrets, podSecurity: privileged, tenant: platform }   # Terraform labels it baseline; the webhook runs with hostNetwork, which baseline forbids
+  - { name: karpenter, podSecurity: restricted, tenant: platform }          # with Karpenter's service account; Kyverno's webhooks skip it
   # security layer
   - { name: kyverno, tenant: platform }              # admission controller with hostNetwork
   - { name: reloader, podSecurity: baseline, tenant: platform }
   # mesh layer (Istio ambient). Kyverno's webhooks skip this namespace; the CNI agent and ztunnel are privileged and use hostPath, istiod uses the host network
   - { name: istio-system, podSecurity: privileged, tenant: platform }
   # platform layer
-  - { name: karpenter, podSecurity: restricted, tenant: platform }     # Kyverno's webhooks skip it
   - { name: gateway-system, podSecurity: baseline, tenant: platform }   # the gateway of everything but prod (platform pool)
   - { name: prod-gateway, podSecurity: baseline, tenant: prod }        # the prod gateway (prod pool: the tenant places it)
   - { name: sso, podSecurity: baseline, tenant: platform }
