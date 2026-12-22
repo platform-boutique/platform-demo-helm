@@ -28,9 +28,9 @@ spec:
         replicas: 1
         hostNetwork: { enabled: true }
         containerPort: 4443
-        nodeSelector: { node-restriction.kubernetes.io/pool: platform }
+        nodeSelector: { platform.demo/pool: platform }
         tolerations:
-          - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: platform, effect: NoSchedule }
+          - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
         priorityClassName: platform-high
         resources:
           requests: { cpu: 25m, memory: 48Mi }

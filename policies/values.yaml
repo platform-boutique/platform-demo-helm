@@ -137,7 +137,7 @@ protectedChanges:
 # pool in the nodeSelector, a priority class of another tenant and spec.nodeName are refused (without that rule a tenant could tolerate
 # the prod taint and land on prod nodes). Namespaces that Kyverno's webhooks skip (kyverno, kube-system, istio-system, ...) are not
 # placed here: those charts carry their own nodeSelector, toleration and priorityClassName.
-#   poolLabel     node label that selects the pool (I-27: under node-restriction.kubernetes.io/, which a kubelet cannot set on itself)
+#   poolLabel     node label that selects the pool (I-27, changed 2026-12-22: our own domain, because EKS managed node groups may reject kubernetes.io keys)
 #   taintKey      key of the NoSchedule taint of the pool nodes; the value is the pool name. Keep in step with the node groups and
 #                 Karpenter NodePools (infra-terraform, ../karpenter)
 #   tolerationKeys  node-condition taints that tenants may tolerate (the API server adds the first two to every pod)
@@ -147,8 +147,8 @@ protectedChanges:
 # Classes are created by cluster-bootstrap (priorityClasses); CI fails when one is missing there.
 placement:
   enabled: true
-  poolLabel: node-restriction.kubernetes.io/pool
-  taintKey: node-restriction.kubernetes.io/pool
+  poolLabel: platform.demo/pool
+  taintKey: platform.demo/pool
   tolerationKeys:
     - node.kubernetes.io/not-ready
     - node.kubernetes.io/unreachable

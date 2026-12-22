@@ -46,9 +46,9 @@ apiVersion: v1
 kind: Pod
 metadata: { name: prod-already-placed, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
-  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }]
+  tolerations: [{ key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }]
   containers: [{ name: c, image: i }]
 ---
 # a class the pod names itself is kept (the validation decides whether it is allowed); other node selector entries stay
@@ -65,7 +65,7 @@ apiVersion: v1
 kind: Pod
 metadata: { name: dev-wrong-pool, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  nodeSelector: { platform.demo/pool: prod }
   containers: [{ name: c, image: i }]
 ---
 # --- validation: good pods (placed the way the mutation leaves them) ---
@@ -73,11 +73,11 @@ apiVersion: v1
 kind: Pod
 metadata: { name: good-prod, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-low
   tolerations:
     - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
-    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }
+    - { key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
@@ -89,9 +89,9 @@ apiVersion: v1
 kind: Pod
 metadata: { name: good-stage, namespace: stage-platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  nodeSelector: { node-restriction.kubernetes.io/pool: nonprod }
+  nodeSelector: { platform.demo/pool: nonprod }
   priorityClassName: nonprod-stage
-  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Equal, value: nonprod, effect: NoSchedule }]
+  tolerations: [{ key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }]
   containers: [{ name: c, image: i }]
 ---
 # --- validation: bad pods ---
@@ -107,7 +107,7 @@ apiVersion: v1
 kind: Pod
 metadata: { name: bad-toleration-prod, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }]
+  tolerations: [{ key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }]
   containers: [{ name: c, image: i }]
 ---
 # Exists on the pool key tolerates every pool
@@ -115,7 +115,7 @@ apiVersion: v1
 kind: Pod
 metadata: { name: bad-toleration-exists, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
 spec:
-  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Exists }]
+  tolerations: [{ key: platform.demo/pool, operator: Exists }]
   containers: [{ name: c, image: i }]
 ---
 apiVersion: v1
