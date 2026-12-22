@@ -31,6 +31,12 @@ gatewayNamespaces: [gateway-system, prod-gateway]
 # Hostnames HTTPRoutes may claim.
 domain: platform-demo.click
 
+# The one hostname (under `domain`) each environment's routes may claim, by tenant. Keep in step with the routes of platform-gateway.
+environmentHosts:
+  prod: shop
+  stage: stage.shop
+  dev: dev.shop
+
 # Cilium derives the network identity of a pod from its labels, so any pod labelled app.kubernetes.io/name=frontend IS
 # the frontend to every CiliumNetworkPolicy. These are the only names a pod in a workload namespace may carry, and a pod
 # must run under the ServiceAccount of the same name (the chart creates one per workload).
@@ -43,22 +49,17 @@ identity:
     - currency-service
     - email-service
     - frontend
-    - inventory-db
     - inventory-service
-    - kafka
-    - order-db
     - order-service
     - payment-service
     - product-catalog-db
     - product-catalog-service
     - recommendation-service
-    - review-db
     - review-service
     - shipping-service
-    - user-db
     - user-service
 
-# Registry/repository allow-list per scope, as image() normalises them (Docker Hub = index.docker.io, library/ for
+# Registry/repository allow-list per namespace type (scope), as image() normalises them (Docker Hub = index.docker.io, library/ for
 # official images). An entry ending in "/" allows the whole prefix. Digests are required except for the listed repos.
 images:
   workload:
@@ -69,6 +70,19 @@ images:
       - index.docker.io/library/postgres
       - index.docker.io/apache/kafka
     digestExempt: []
+  # Third-party images of the Strimzi operator and of Istio's waypoint: released by tag, so no digest. Our signature is not asked of them.
+  kafka:
+    repositories:
+      - quay.io/strimzi/kafka
+      - quay.io/strimzi/operator
+    digestExempt:
+      - quay.io/strimzi/kafka
+      - quay.io/strimzi/operator
+  waypoint:
+    repositories:
+      - index.docker.io/istio/proxyv2
+    digestExempt:
+      - index.docker.io/istio/proxyv2
   platform:
     repositories:
       - ghcr.io/dexidp/dex
@@ -137,6 +151,9 @@ protectedChanges:
   users:
     - system:serviceaccount:argocd:argocd-application-controller
     - system:serviceaccount:kyverno:kyverno-background-controller
+    # operators that write these objects themselves: Strimzi (NetworkPolicies of the brokers), istiod (annotates Gateways)
+    - system:serviceaccount:strimzi-system:strimzi-cluster-operator
+    - system:serviceaccount:istio-system:istiod
     - system:serviceaccount:kube-system:namespace-controller
     - system:serviceaccount:kube-system:generic-garbage-collector
     - system:kube-controller-manager

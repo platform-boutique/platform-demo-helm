@@ -1,0 +1,44 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: { name: tenancy }
+policies: [../../.rendered/secrets.yaml, ../../.rendered/mesh.yaml, ../../.rendered/hostnames.yaml, ../../.rendered/images.yaml, ../../.rendered/hardening.yaml]
+resources: [resources.yaml]
+# the CLI does not read namespace labels from the Namespace objects
+values:
+  namespaceSelector:
+    - {"name": "dev-frontend", "labels": {"kubernetes.io/metadata.name": "dev-frontend", "platform.demo/profile": "workload", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}
+    - {"name": "stage-frontend", "labels": {"kubernetes.io/metadata.name": "stage-frontend", "platform.demo/profile": "workload", "platform.demo/tenant": "stage", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}
+    - {"name": "prod-frontend", "labels": {"kubernetes.io/metadata.name": "prod-frontend", "platform.demo/profile": "workload", "platform.demo/tenant": "prod", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}
+    - {"name": "dev-kafka", "labels": {"kubernetes.io/metadata.name": "dev-kafka", "platform.demo/profile": "kafka", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}
+    - {"name": "dev-waypoint", "labels": {"kubernetes.io/metadata.name": "dev-waypoint", "platform.demo/profile": "waypoint", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}
+    - {"name": "dev-ad-service", "labels": {"kubernetes.io/metadata.name": "dev-ad-service", "platform.demo/profile": "workload", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted"}}
+    - {"name": "stage-kafka", "labels": {"kubernetes.io/metadata.name": "stage-kafka", "platform.demo/profile": "kafka", "platform.demo/tenant": "stage", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "none"}}
+results:
+  - { policy: pd-secret-store-dev, isValidatingPolicy: true, kind: ExternalSecret, resources: [own-ssm, own-sm, namespaced], result: pass }
+  - { policy: pd-secret-store-dev, isValidatingPolicy: true, kind: ExternalSecret, resources: [other-tenant, platform-store, other-tenant-in-data, other-tenant-in-datafrom], result: fail }
+  - { policy: pd-secret-store-provider, isValidatingPolicy: true, kind: SecretStore, resources: [ca-copy], result: pass }
+  - { policy: pd-secret-store-provider, isValidatingPolicy: true, kind: SecretStore, resources: [own-aws], result: fail }
+  - { policy: pd-mesh-namespace, isValidatingPolicy: true, kind: Namespace, resources: [dev-frontend, dev-kafka, dev-waypoint], result: pass }
+  - { policy: pd-mesh-namespace, isValidatingPolicy: true, kind: Namespace, resources: [dev-ad-service, stage-kafka], result: fail }
+  - { policy: pd-mesh-no-opt-out, isValidatingPolicy: true, kind: Pod, resources: [meshed], result: pass }
+  - { policy: pd-mesh-no-opt-out, isValidatingPolicy: true, kind: Pod, resources: [opted-out], result: fail }
+  - { policy: pd-mesh-no-opt-out-kafka, isValidatingPolicy: true, kind: Pod, resources: [broker], result: pass }
+  - { policy: pd-mesh-no-opt-out-kafka, isValidatingPolicy: true, kind: Pod, resources: [opted-out-kafka], result: fail }
+  - { policy: pd-no-permissive-mtls, isValidatingPolicy: true, kind: PeerAuthentication, resources: [strict, inherit], result: pass }
+  - { policy: pd-no-permissive-mtls, isValidatingPolicy: true, kind: PeerAuthentication, resources: [permissive, port-off], result: fail }
+  - { policy: pd-environment-hosts-dev, isValidatingPolicy: true, kind: HTTPRoute, resources: [dev-own], result: pass }
+  - { policy: pd-environment-hosts-dev, isValidatingPolicy: true, kind: HTTPRoute, resources: [dev-claims-prod], result: fail }
+  - { policy: pd-environment-hosts-stage, isValidatingPolicy: true, kind: HTTPRoute, resources: [stage-own], result: pass }
+  - { policy: pd-environment-hosts-stage, isValidatingPolicy: true, kind: HTTPRoute, resources: [stage-claims-dev], result: fail }
+  - { policy: pd-environment-hosts-prod, isValidatingPolicy: true, kind: HTTPRoute, resources: [prod-own], result: pass }
+  - { policy: pd-environment-hosts-prod, isValidatingPolicy: true, kind: HTTPRoute, resources: [prod-claims-second], result: fail }
+  - { policy: pd-environment-hosts-dev, isValidatingPolicy: true, kind: HTTPRoute, resources: [dev-mesh-route], result: skip }
+  - { policy: pd-image-source-kafka, isValidatingPolicy: true, kind: Pod, resources: [broker], result: pass }
+  - { policy: pd-image-source-kafka, isValidatingPolicy: true, kind: Pod, resources: [foreign-in-kafka], result: fail }
+  - { policy: pd-image-source-waypoint, isValidatingPolicy: true, kind: Pod, resources: [waypoint], result: pass }
+  - { policy: pd-image-source-waypoint, isValidatingPolicy: true, kind: Pod, resources: [foreign-in-waypoint], result: fail }
+  - { policy: pd-require-resources, isValidatingPolicy: true, kind: Pod, resources: [broker, waypoint], result: pass }
+  - { policy: pd-require-resources, isValidatingPolicy: true, kind: Pod, resources: [broker-no-resources], result: fail }
+  - { policy: pd-readonly-rootfs-waypoint, isValidatingPolicy: true, kind: Pod, resources: [waypoint], result: pass }
+  - { policy: pd-readonly-rootfs-waypoint, isValidatingPolicy: true, kind: Pod, resources: [waypoint-writable], result: fail }
+  - { policy: pd-require-probes-kafka, isValidatingPolicy: true, kind: Pod, resources: [broker], result: pass }

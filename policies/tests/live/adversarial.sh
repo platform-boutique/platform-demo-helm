@@ -6,6 +6,7 @@
 set -u
 ENV=${ENV:-prod}   # the environment under test; run it again with ENV=stage / ENV=dev
 NS=$ENV-checkout-service   # where most cases are tried
+case $ENV in prod) HOST=shop.platform-demo.click ;; *) HOST=$ENV.shop.platform-demo.click ;; esac
 FE_NS=$ENV-frontend; DB_NS=$ENV-product-catalog-service; CART_NS=$ENV-cart-service
 fails=0
 GOOD=$(kubectl -n "$NS" get deploy checkout-service -o jsonpath='{.spec.template.spec.containers[0].image}')
@@ -80,7 +81,8 @@ spec:
 EOF
 }
 chk "HTTPRoute for a foreign host"                              deny  "$(route bank.example.com | dry)" "pd-restrict-route-hostnames"
-chk "HTTPRoute for our domain"                                  allow "$(route shop2.platform-demo.click | dry)"
+chk "HTTPRoute for the environment's own host"                  allow "$(route "$HOST" | dry)"
+chk "HTTPRoute for another host of our domain"                  deny  "$(route shop2.platform-demo.click | dry)" "pd-environment-hosts"
 kubectl -n "$NS" create role pd-test-cnp --verb='*' --resource=ciliumnetworkpolicies.cilium.io >/dev/null 2>&1
 kubectl -n "$NS" create rolebinding pd-test-cnp --role=pd-test-cnp --user=mallory >/dev/null 2>&1
 CNP="apiVersion: cilium.io/v2
@@ -91,6 +93,13 @@ sleep 2
 chk "non-admin user creates an allow-all CiliumNetworkPolicy"   deny  "$(kubectl --as=mallory --as-group=system:authenticated apply --dry-run=server -f - 2>&1 <<<"$CNP")" "pd-protect-network-policy"
 chk "cluster admin creates a CiliumNetworkPolicy"               allow "$(kubectl apply --dry-run=server -f - 2>&1 <<<"$CNP")"
 kubectl -n "$NS" delete rolebinding pd-test-cnp >/dev/null 2>&1; kubectl -n "$NS" delete role pd-test-cnp >/dev/null 2>&1
+
+echo "== mesh and secret stores"
+chk "pod opting out of the mesh"                                deny  "$(pod m1 checkout-service checkout-service "$GOOD" | sed 's/labels: { /labels: { istio.io\/dataplane-mode: none, /' | dry)" "pd-mesh-no-opt-out"
+chk "namespace leaving the mesh"                                deny  "$(kubectl label ns "$NS" istio.io/dataplane-mode- --dry-run=server 2>&1)" "pd-mesh-namespace"
+chk "permissive mutual TLS"                                     deny  "$(dry <<<"{\"apiVersion\":\"security.istio.io/v1\",\"kind\":\"PeerAuthentication\",\"metadata\":{\"name\":\"p\",\"namespace\":\"$NS\"},\"spec\":{\"mtls\":{\"mode\":\"PERMISSIVE\"}}}")" "pd-no-permissive-mtls"
+OTHER=$([ "$ENV" = prod ] && echo dev || echo prod)
+chk "ExternalSecret naming another tenant's store"              deny  "$(dry <<<"{\"apiVersion\":\"external-secrets.io/v1\",\"kind\":\"ExternalSecret\",\"metadata\":{\"name\":\"s\",\"namespace\":\"$NS\"},\"spec\":{\"secretStoreRef\":{\"kind\":\"ClusterSecretStore\",\"name\":\"aws-parameter-store-$OTHER\"},\"target\":{\"name\":\"s\"}}}")" "pd-secret-store"
 
 echo "== namespaces"
 chk "workload namespace without Pod Security 'restricted'"      deny  "$(kubectl apply --dry-run=server -f - 2>&1 <<<'{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"sneaky","labels":{"platform.demo/profile":"workload"}}}')" "pd-namespace-pod-security"

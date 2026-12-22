@@ -1,4 +1,4 @@
-{{- $policed := concat (include "pd.scope" (list . "workload") | fromJsonArray) (include "pd.scope" (list . "platform") | fromJsonArray) -}}
+{{- $policed := concat (include "pd.scope" (list . "env") | fromJsonArray) (include "pd.scope" (list . "platform") | fromJsonArray) -}}
 
 {{- include "pd.vpol" (dict "root" . "name" "restrict-service-types" "scopes" (list "workload")
   "title" "Services are ClusterIP only"
@@ -46,8 +46,8 @@
     'HTTPRoute hostnames must be set and end with ' + variables.domain`) }}
 
 {{- include "pd.vpol" (dict "root" . "name" "protect-network-policy" "scopes" (list "workload") "background" false
-  "title" "Only Argo CD and admins change network policy and routing"
-  "description" "CiliumNetworkPolicies decide who may talk to whom (and where mutual authentication is required); Gateways and HTTPRoutes decide what is exposed. Changes from anything but Argo CD, Kyverno's generator, the cluster's own controllers or a cluster admin are refused, so a compromised workload cannot open its own firewall."
+  "title" "Only Argo CD and admins change network policy, mesh access rules and routing"
+  "description" "CiliumNetworkPolicies decide who may talk to whom (and where mutual authentication is required); Istio's objects decide who may call whom and how traffic is encrypted and routed; Gateways and routes decide what is exposed. Changes from anything but Argo CD, the operators that write them (Kyverno's generator, Strimzi, istiod), the cluster's own controllers or a cluster admin are refused, so a compromised workload cannot open its own firewall."
   "rules" `- apiGroups: ["cilium.io"]
   apiVersions: ["*"]
   operations: ["CREATE", "UPDATE", "DELETE"]
@@ -59,7 +59,19 @@
 - apiGroups: ["gateway.networking.k8s.io"]
   apiVersions: ["*"]
   operations: ["CREATE", "UPDATE", "DELETE"]
-  resources: ["gateways", "httproutes"]`
+  resources: ["gateways", "httproutes", "grpcroutes", "tcproutes", "tlsroutes", "referencegrants"]
+- apiGroups: ["security.istio.io"]
+  apiVersions: ["*"]
+  operations: ["CREATE", "UPDATE", "DELETE"]
+  resources: ["authorizationpolicies", "peerauthentications", "requestauthentications"]
+- apiGroups: ["networking.istio.io"]
+  apiVersions: ["*"]
+  operations: ["CREATE", "UPDATE", "DELETE"]
+  resources: ["destinationrules", "virtualservices", "serviceentries", "sidecars", "envoyfilters", "gateways", "workloadentries", "workloadgroups", "proxyconfigs"]
+- apiGroups: ["telemetry.istio.io", "extensions.istio.io"]
+  apiVersions: ["*"]
+  operations: ["CREATE", "UPDATE", "DELETE"]
+  resources: ["telemetries", "wasmplugins"]`
   "nsSelector" (printf `namespaceSelector:
   matchExpressions:
     - { key: kubernetes.io/metadata.name, operator: In, values: %s }` (toJson (concat $policed .Values.gatewayNamespaces)))
@@ -75,9 +87,9 @@
     request.userInfo.groups.exists(g, g in variables.groups)
   messageExpression: >-
     request.userInfo.username + ' may not ' + request.operation.lowerAscii() + ' ' + request.resource.resource +
-    ' here; network policy and routing change through Git (Argo CD) or a cluster admin'`) }}
+    ' here; network policy, mesh rules and routing change through Git (Argo CD) or a cluster admin'`) }}
 
-{{- include "pd.vpol" (dict "root" . "name" "no-exec-without-break-glass" "scopes" (list "workload") "background" false
+{{- include "pd.vpol" (dict "root" . "name" "no-exec-without-break-glass" "scopes" (list "env") "background" false
   "title" "No exec / attach / debug into workloads without break-glass"
   "description" (printf "kubectl exec, attach and ephemeral debug containers are refused in workload namespaces unless the pod carries the annotation %s=true, set deliberately for the duration of an incident." .Values.breakGlass.annotation)
   "rules" `- apiGroups: [""]
@@ -104,7 +116,7 @@
 
 {{- include "pd.vpol" (dict "root" . "name" "namespace-pod-security" "scopes" (list "workload")
   "title" "Policed namespaces keep their Pod Security level"
-  "description" "Workload namespaces must enforce the restricted Pod Security Standard and platform namespaces at least baseline; the label cannot be removed or lowered."
+  "description" "The namespaces of the environments must enforce the restricted Pod Security Standard and platform namespaces at least baseline; the label cannot be removed or lowered."
   "clusterWide" true
   "rules" `- apiGroups: [""]
   apiVersions: ["v1"]
@@ -122,7 +134,7 @@
   expression: >-
     object.metadata.name in variables.workload ||
     (has(object.metadata.labels) && 'platform.demo/profile' in object.metadata.labels &&
-     object.metadata.labels['platform.demo/profile'] == 'workload')` (include "pd.scope" (list . "workload")) (include "pd.scope" (list . "platform")))
+     object.metadata.labels['platform.demo/profile'] in ['workload', 'kafka', 'waypoint'])` (include "pd.scope" (list . "env")) (include "pd.scope" (list . "platform")))
   "validations" `- expression: >-
     !variables.isWorkload || variables.level == 'restricted'
   messageExpression: >-

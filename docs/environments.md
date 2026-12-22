@@ -49,7 +49,8 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
   services, and the short service names (`cart-service:7070`) no longer resolve**: the static walls and the per-environment addresses
   (INFRA-PLAN 5.4.1, P4) are still to be written. `product-catalog-db` and `cart-redis` are in the namespace of the service that uses them.
 - **Policy:** the policed namespaces are generated from the namespace list (`cluster-bootstrap`); its `profile` is the namespace type
-  (`workload`, `kafka`, `waypoint`) and decides the quota.
+  (`workload`, `kafka`, `waypoint`) and decides the rule set and the quota.
+- **Mesh:** every one of these namespaces is in Istio ambient, with no opt-out; waypoints and access rules are still to come (P4).
 - **Secrets:** each environment has its own stores and IAM role (see [Secrets](secrets.md#one-store-per-tenant)).
 - **Argo CD:** AppProject and ApplicationSet per environment; a project lists only its environment's service namespaces and may create no
   cluster-wide objects, quotas or limit ranges. The `platform` project may create the HTTPRoutes in `<env>-frontend`, `secrets` the

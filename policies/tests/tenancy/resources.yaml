@@ -1,0 +1,73 @@
+# Tenancy and mesh rules: secret stores per tenant, rule sets per namespace type, mesh enrolment, hostnames per environment.
+---
+{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "dev-frontend", "labels": {"kubernetes.io/metadata.name": "dev-frontend", "platform.demo/profile": "workload", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}}
+---
+{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "stage-frontend", "labels": {"kubernetes.io/metadata.name": "stage-frontend", "platform.demo/profile": "workload", "platform.demo/tenant": "stage", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}}
+---
+{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "prod-frontend", "labels": {"kubernetes.io/metadata.name": "prod-frontend", "platform.demo/profile": "workload", "platform.demo/tenant": "prod", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}}
+---
+{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "dev-kafka", "labels": {"kubernetes.io/metadata.name": "dev-kafka", "platform.demo/profile": "kafka", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}}
+---
+{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "dev-waypoint", "labels": {"kubernetes.io/metadata.name": "dev-waypoint", "platform.demo/profile": "waypoint", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}}
+---
+{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "dev-ad-service", "labels": {"kubernetes.io/metadata.name": "dev-ad-service", "platform.demo/profile": "workload", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted"}}}
+---
+{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "stage-kafka", "labels": {"kubernetes.io/metadata.name": "stage-kafka", "platform.demo/profile": "kafka", "platform.demo/tenant": "stage", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "none"}}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret", "metadata": {"name": "own-ssm", "namespace": "dev-frontend"}, "spec": {"secretStoreRef": {"kind": "ClusterSecretStore", "name": "aws-parameter-store-dev"}}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret", "metadata": {"name": "own-sm", "namespace": "dev-frontend"}, "spec": {"secretStoreRef": {"kind": "ClusterSecretStore", "name": "aws-secrets-manager-dev"}}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret", "metadata": {"name": "namespaced", "namespace": "dev-frontend"}, "spec": {"secretStoreRef": {"kind": "SecretStore", "name": "kafka-ca"}}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret", "metadata": {"name": "other-tenant", "namespace": "dev-frontend"}, "spec": {"secretStoreRef": {"kind": "ClusterSecretStore", "name": "aws-parameter-store-prod"}}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret", "metadata": {"name": "platform-store", "namespace": "dev-kafka"}, "spec": {"secretStoreRef": {"kind": "ClusterSecretStore", "name": "aws-parameter-store-platform"}}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret", "metadata": {"name": "other-tenant-in-data", "namespace": "dev-frontend"}, "spec": {"data": [{"secretKey": "a", "sourceRef": {"storeRef": {"kind": "ClusterSecretStore", "name": "aws-parameter-store-prod"}}, "remoteRef": {"key": "k"}}]}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret", "metadata": {"name": "other-tenant-in-datafrom", "namespace": "dev-frontend"}, "spec": {"secretStoreRef": {"kind": "ClusterSecretStore", "name": "aws-parameter-store-dev"}, "dataFrom": [{"extract": {"key": "k"}, "sourceRef": {"storeRef": {"kind": "ClusterSecretStore", "name": "aws-secrets-manager-prod"}}}]}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "SecretStore", "metadata": {"name": "ca-copy", "namespace": "dev-frontend"}, "spec": {"provider": {"kubernetes": {"remoteNamespace": "dev-kafka"}}}}
+---
+{"apiVersion": "external-secrets.io/v1", "kind": "SecretStore", "metadata": {"name": "own-aws", "namespace": "dev-frontend"}, "spec": {"provider": {"aws": {"service": "ParameterStore", "region": "us-east-1"}}}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "broker", "namespace": "dev-kafka", "labels": {}}, "spec": {"containers": [{"name": "c", "image": "quay.io/strimzi/kafka:1.4.0-kafka-4.3.2", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": false}, "readinessProbe": {"tcpSocket": {"port": 1}}, "livenessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "broker-no-resources", "namespace": "dev-kafka", "labels": {}}, "spec": {"containers": [{"name": "c", "image": "quay.io/strimzi/kafka:1.4.0-kafka-4.3.2", "securityContext": {"readOnlyRootFilesystem": false}, "readinessProbe": {"tcpSocket": {"port": 1}}, "livenessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "foreign-in-kafka", "namespace": "dev-kafka", "labels": {}}, "spec": {"containers": [{"name": "c", "image": "docker.io/apache/kafka@sha256:0000000000000000000000000000000000000000000000000000000000000000", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": false}, "readinessProbe": {"tcpSocket": {"port": 1}}, "livenessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "waypoint", "namespace": "dev-waypoint", "labels": {"istio.io/dataplane-mode": "none"}}, "spec": {"containers": [{"name": "c", "image": "docker.io/istio/proxyv2:1.32.2", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": true}, "readinessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "waypoint-writable", "namespace": "dev-waypoint", "labels": {}}, "spec": {"containers": [{"name": "c", "image": "docker.io/istio/proxyv2:1.32.2", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": false}, "readinessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "foreign-in-waypoint", "namespace": "dev-waypoint", "labels": {}}, "spec": {"containers": [{"name": "c", "image": "docker.io/mladenovskistefan/frontend@sha256:0000000000000000000000000000000000000000000000000000000000000000", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": true}, "readinessProbe": {"tcpSocket": {"port": 1}}, "livenessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "meshed", "namespace": "dev-frontend", "labels": {"istio.io/dataplane-mode": "ambient"}}, "spec": {"containers": [{"name": "c", "image": "x@sha256:0000000000000000000000000000000000000000000000000000000000000000", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": true}, "readinessProbe": {"tcpSocket": {"port": 1}}, "livenessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "opted-out", "namespace": "dev-frontend", "labels": {"istio.io/dataplane-mode": "none"}}, "spec": {"containers": [{"name": "c", "image": "x@sha256:0000000000000000000000000000000000000000000000000000000000000000", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": true}, "readinessProbe": {"tcpSocket": {"port": 1}}, "livenessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "opted-out-kafka", "namespace": "dev-kafka", "labels": {"istio.io/dataplane-mode": "none"}}, "spec": {"containers": [{"name": "c", "image": "quay.io/strimzi/kafka:1", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": true}, "readinessProbe": {"tcpSocket": {"port": 1}}, "livenessProbe": {"tcpSocket": {"port": 1}}}]}}
+---
+{"apiVersion": "security.istio.io/v1", "kind": "PeerAuthentication", "metadata": {"name": "strict", "namespace": "dev-frontend"}, "spec": {"mtls": {"mode": "STRICT"}}}
+---
+{"apiVersion": "security.istio.io/v1", "kind": "PeerAuthentication", "metadata": {"name": "inherit", "namespace": "dev-frontend"}, "spec": {}}
+---
+{"apiVersion": "security.istio.io/v1", "kind": "PeerAuthentication", "metadata": {"name": "permissive", "namespace": "dev-frontend"}, "spec": {"mtls": {"mode": "PERMISSIVE"}}}
+---
+{"apiVersion": "security.istio.io/v1", "kind": "PeerAuthentication", "metadata": {"name": "port-off", "namespace": "dev-frontend"}, "spec": {"mtls": {"mode": "STRICT"}, "portLevelMtls": {"8080": {"mode": "DISABLE"}}}}
+---
+{"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "dev-own", "namespace": "dev-frontend"}, "spec": {"parentRefs": [{"kind": "Gateway", "name": "g"}], "hostnames": ["dev.shop.platform-demo.click"]}}
+---
+{"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "stage-own", "namespace": "stage-frontend"}, "spec": {"parentRefs": [{"kind": "Gateway", "name": "g"}], "hostnames": ["stage.shop.platform-demo.click"]}}
+---
+{"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "prod-own", "namespace": "prod-frontend"}, "spec": {"parentRefs": [{"kind": "Gateway", "name": "g"}], "hostnames": ["shop.platform-demo.click"]}}
+---
+{"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "dev-claims-prod", "namespace": "dev-frontend"}, "spec": {"parentRefs": [{"kind": "Gateway", "name": "g"}], "hostnames": ["shop.platform-demo.click"]}}
+---
+{"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "stage-claims-dev", "namespace": "stage-frontend"}, "spec": {"parentRefs": [{"kind": "Gateway", "name": "g"}], "hostnames": ["dev.shop.platform-demo.click"]}}
+---
+{"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "prod-claims-second", "namespace": "prod-frontend"}, "spec": {"parentRefs": [{"kind": "Gateway", "name": "g"}], "hostnames": ["shop.platform-demo.click", "argocd.platform-demo.click"]}}
+---
+{"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "dev-mesh-route", "namespace": "dev-frontend"}, "spec": {"parentRefs": [{"kind": "Service", "name": "g"}]}}

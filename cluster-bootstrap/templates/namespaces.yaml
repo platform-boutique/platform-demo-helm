@@ -14,6 +14,9 @@ metadata:
     {{- with .profile }}
     platform.demo/profile: {{ . }}
     {{- end }}
+    {{- if has .profile (list "workload" "kafka" "waypoint") }}
+    istio.io/dataplane-mode: ambient   # every namespace of an environment is in the mesh, no opt-out (INFRA-PLAN 5.3.2)
+    {{- end }}
     {{- with .tenant }}
     platform.demo/tenant: {{ . }}
     {{- end }}
