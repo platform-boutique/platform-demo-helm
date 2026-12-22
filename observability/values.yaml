@@ -40,9 +40,12 @@ mimir:
 
 loki:
   fullnameOverride: loki
+  # the upstream charts' images, pinned by digest (the versions of Chart.yaml: bump both together)
   deploymentMode: Monolithic
   loki:
     auth_enabled: true # multi-tenant
+    image:
+      digest: sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     commonConfig:
       replication_factor: 1
     schemaConfig:
@@ -96,6 +99,7 @@ tempo:
   tempo:
     multitenancyEnabled: true
     reportingEnabled: false
+    tag: 3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
     retention: 168h
     receivers:
       # OTLP; the chart also keeps its jaeger receivers (its templates need them)
@@ -133,6 +137,8 @@ tempo:
 pyroscope:
   pyroscope:
     fullnameOverride: pyroscope
+    image:
+      tag: 2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd
     extraArgs:
       log.level: info
       usage-stats.enabled: "false"

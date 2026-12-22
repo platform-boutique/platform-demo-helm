@@ -89,6 +89,11 @@ images:
       - index.docker.io/mladenovskistefan/platform-demo-backstage
       - quay.io/argoproj/argocd
       - ecr-public.aws.com/docker/library/redis
+      # observability backends (chart observability), pinned by digest
+      - index.docker.io/grafana/mimir
+      - index.docker.io/grafana/loki
+      - index.docker.io/grafana/tempo
+      - index.docker.io/grafana/pyroscope
     # Argo CD's chart pins tags, not digests (upstream releases are immutable, but not by digest).
     digestExempt:
       - quay.io/argoproj/argocd
@@ -240,3 +245,7 @@ exceptions:
     policies: [pd-require-probes-platform]
     condition: "object.metadata.namespace == 'argocd' && object.metadata.name.startsWith('argocd-application-controller')"
     reason: Upstream deliberately ships the application controller without a liveness probe (restarting an overloaded controller makes it worse).
+  - name: pyroscope-no-liveness
+    policies: [pd-require-probes-platform]
+    condition: "object.metadata.namespace in ['stage-monitoring', 'prod-monitoring'] && object.metadata.name.startsWith('pyroscope')"
+    reason: The Pyroscope chart renders a readiness probe only and has no value for a liveness probe.

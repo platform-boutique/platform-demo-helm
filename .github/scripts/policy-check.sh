@@ -11,7 +11,7 @@ cluster_values=(-f clusters/main/values/cluster-bootstrap.yaml -f clusters/main/
 out=policies/.rendered
 rm -rf "$out"; mkdir -p "$out"
 
-for t in identity images hardening guardrails mutation placement secrets mesh hostnames; do
+for t in identity images hardening guardrails mutation placement secrets mesh hostnames exceptions; do
   helm template policies policies "${cluster_values[@]}" -s "templates/$t.yaml" > "$out/$t.yaml"
 done
 
@@ -41,7 +41,7 @@ PY
 python3 .github/scripts/inject-namespaces.py "$rendered" "$out/resources.yaml" "$out/values.yaml"
 
 echo "::group::kyverno apply (rendered environments)"
-kyverno apply "$out/offline.yaml" --resource "$out/resources.yaml" --values-file "$out/values.yaml" 2>&1 | tee "$out/apply.log"
+kyverno apply "$out/offline.yaml" --exceptions "$out/exceptions.yaml" --resource "$out/resources.yaml" --values-file "$out/values.yaml" 2>&1 | tee "$out/apply.log"
 echo "::endgroup::"
 # `kyverno apply` exits 0 on failures; read its summary line.
 if ! grep -qE 'fail: 0, warn: [0-9]+, error: 0' "$out/apply.log"; then
