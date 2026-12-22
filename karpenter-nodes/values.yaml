@@ -1,0 +1,39 @@
+# Karpenter only adds capacity beyond the fixed managed node groups of Terraform (INFRA-PLAN 5.2, NP-6): one NodePool and one EC2NodeClass
+# per entry of `pools`. There is deliberately none for nonprod.
+
+# Terraform (infra-terraform stacks/platform): the cluster name is the value of the discovery tag karpenter.sh/discovery on the private
+# subnets and the node security group; nodeRole is output karpenter_node_role_name.
+clusterName: platform-demo
+nodeRole: platform-demo-karpenter-node
+
+# Node label, taint (NoSchedule) and tag of the pool's security group; the value is the pool name. Same key as the managed node groups
+# (Terraform) and policies/values.yaml `placement`.
+poolKey: platform.demo/pool
+
+# Taints a new node starts with and loses when it is ready; the managed node groups have the same two. Karpenter must know them, or it
+# would think a pending pod cannot run on its new node and start another one.
+startupTaints:
+  - { key: node.cilium.io/agent-not-ready, value: "true", effect: NoExecute }   # removed by the Cilium agent
+  - { key: cni.istio.io/not-ready, value: "true", effect: NoSchedule }          # removed by istiod once istio-cni is Ready (I-13)
+
+# Newest Amazon Linux 2023 image of the cluster's Kubernetes version, like the managed node groups.
+amiAlias: al2023@latest
+diskSizeGiB: 50   # I-06, as the managed nodes
+
+# A node is removed or replaced when it is empty or its pods fit elsewhere for less, one node of a pool at a time.
+disruption:
+  consolidationPolicy: WhenEmptyOrUnderutilized
+  consolidateAfter: 5m
+  budgets:
+    - nodes: "1"
+
+# instanceTypes (NP-7) and zones: those of the pool's managed node group. cpuLimit counts Karpenter's nodes only.
+pools:
+  prod:
+    instanceTypes: [m6i.xlarge, m6a.xlarge, m5.xlarge, m5a.xlarge, m7i.xlarge, m7a.xlarge]
+    zones: [us-east-1a, us-east-1b, us-east-1c]
+    cpuLimit: "8"   # 2 x xlarge
+  platform:
+    instanceTypes: [m6i.2xlarge, m6a.2xlarge, m5.2xlarge, m5a.2xlarge, m7i.2xlarge, m7a.2xlarge]
+    zones: [us-east-1a, us-east-1b]
+    cpuLimit: "8"   # 1 x 2xlarge

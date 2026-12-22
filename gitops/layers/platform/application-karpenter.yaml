@@ -1,0 +1,57 @@
+# Karpenter, the controller (INFRA-PLAN 5.2, NP-6): adds Spot nodes to the prod and platform pools when pods wait, and removes them. What it
+# may create is in karpenter-nodes/ (wave 10). Chart and CRDs from AWS's public OCI registry, pinned (1.15.5; Kubernetes 1.36 needs
+# 1.13 or newer). Wave 5 of the platform layer: the CRDs before the NodePools.
+#
+# Namespace karpenter, which Kyverno's webhooks skip (the controller creates the nodes Kyverno needs): the platform placement is set here
+# (the values the policy gives the platform tenant, policies/values.yaml `placement`). The chart's own affinity keeps the controller off
+# Karpenter's nodes. No webhooks, so the pod network is enough.
+#
+# AWS side from infra-terraform (stacks/platform): outputs karpenter_controller_role_arn (IRSA; trusts the service account
+# karpenter/karpenter only) and karpenter_queue_name. REPLACE <ACCOUNT_ID> with the AWS account id. The region is set explicitly: pods
+# cannot reach the instance metadata service (hop limit 1).
+#
+# Destroy: infra-terraform scripts/destroy-prepare.sh deletes the NodePools first, so that no instance outlives the cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: karpenter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: karpenter
+  source:
+    repoURL: oci://public.ecr.aws/karpenter/karpenter
+    targetRevision: 1.15.5
+    path: .
+    helm:
+      releaseName: karpenter
+      valuesObject:
+        settings:
+          clusterName: platform-demo
+          interruptionQueue: platform-demo-karpenter
+        serviceAccount:
+          name: karpenter
+          annotations:
+            eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/platform-demo-karpenter-controller
+        # One replica, as istiod (I-07); the chart's default is two.
+        replicas: 1
+        nodeSelector: { kubernetes.io/os: linux, platform.demo/pool: platform }
+        tolerations:
+          - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+        priorityClassName: platform-high
+        controller:
+          env:
+            - { name: AWS_REGION, value: us-east-1 }
+          # I-07: far below the install guide's 1 vCPU / 1 GiB. Revisit with real numbers (P7).
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { memory: 768Mi }
+  destination: { name: in-cluster, namespace: karpenter }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]    # the namespace comes from cluster-bootstrap; ServerSideApply for the big CRDs
+    retry:
+      limit: 6
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

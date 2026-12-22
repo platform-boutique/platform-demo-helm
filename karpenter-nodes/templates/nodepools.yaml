@@ -1,0 +1,30 @@
+{{- range $pool, $p := .Values.pools }}
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: {{ $pool }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  limits:
+    cpu: {{ $p.cpuLimit | quote }}
+  disruption:
+    {{- toYaml $.Values.disruption | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{ $.Values.poolKey }}: {{ $pool }}
+    spec:
+      nodeClassRef: { group: karpenter.k8s.aws, kind: EC2NodeClass, name: {{ $pool }} }
+      taints:
+        - { key: {{ $.Values.poolKey }}, value: {{ $pool }}, effect: NoSchedule }
+      startupTaints:
+        {{- toYaml $.Values.startupTaints | nindent 8 }}
+      requirements:
+        - { key: kubernetes.io/os, operator: In, values: [linux] }
+        - { key: kubernetes.io/arch, operator: In, values: [amd64] }
+        - { key: karpenter.sh/capacity-type, operator: In, values: [spot] }
+        - { key: node.kubernetes.io/instance-type, operator: In, values: {{ toJson $p.instanceTypes }} }
+        - { key: topology.kubernetes.io/zone, operator: In, values: {{ toJson $p.zones }} }
+{{- end }}

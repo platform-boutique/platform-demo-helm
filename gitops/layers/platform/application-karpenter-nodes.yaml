@@ -1,0 +1,26 @@
+# Karpenter's NodePools and EC2NodeClasses (chart karpenter-nodes/): what the controller may create. Wave 10 of the platform layer: after
+# the CRDs and the controller (wave 5).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: karpenter-nodes
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  # On removal Karpenter drains and terminates the nodes of a deleted NodePool while the controller still runs.
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: karpenter
+  source:
+    repoURL: https://github.com/platform-boutique/platform-demo-helm.git
+    targetRevision: main
+    path: karpenter-nodes
+    helm:
+      releaseName: karpenter-nodes
+  destination: { name: in-cluster, namespace: karpenter }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry:
+      limit: 6
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
