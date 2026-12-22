@@ -1,0 +1,176 @@
+{{- /*
+Mimir, monolithic (-target=all plus the alertmanager), one replica with a volume. There is no monolithic upstream chart
+(mimir-distributed runs each component on its own and brings Kafka), so these are our own objects.
+*/ -}}
+{{- $m := .Values.mimir }}
+{{- $labels := dict "app.kubernetes.io/name" "mimir" "app.kubernetes.io/instance" .Release.Name }}
+{{- define "observability.mimirConfig" -}}
+target: all,alertmanager
+multitenancy_enabled: true
+usage_stats:
+  enabled: false
+server:
+  http_listen_port: 8080
+common:
+  storage:
+    backend: s3
+    s3:
+      region: {{ .Values.s3.region }}
+      endpoint: {{ .Values.s3.endpoint }}
+# Classic architecture: no Kafka.
+ingest_storage:
+  enabled: false
+blocks_storage:
+  s3:
+    bucket_name: {{ required "mimir.buckets.blocks is required" .Values.mimir.buckets.blocks }}
+  tsdb:
+    dir: /data/tsdb
+    flush_blocks_on_shutdown: true
+  bucket_store:
+    sync_dir: /data/tsdb-sync
+ruler_storage:
+  s3:
+    bucket_name: {{ required "mimir.buckets.ruler is required" .Values.mimir.buckets.ruler }}
+alertmanager_storage:
+  s3:
+    bucket_name: {{ required "mimir.buckets.alertmanager is required" .Values.mimir.buckets.alertmanager }}
+ruler:
+  rule_path: /data/ruler
+  alertmanager_url: http://localhost:8080/alertmanager
+alertmanager:
+  data_dir: /data/alertmanager
+  sharding_ring:
+    replication_factor: 1
+compactor:
+  data_dir: /data/compactor
+activity_tracker:
+  filepath: /data/metrics-activity.log
+ingester:
+  ring:
+    replication_factor: 1
+store_gateway:
+  sharding_ring:
+    replication_factor: 1
+limits:
+  compactor_blocks_retention_period: {{ .Values.mimir.retention }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mimir
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+  {{- with $m.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false # the S3 role uses its own projected token, added by EKS
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mimir
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+data:
+  mimir.yaml: |
+    {{- include "observability.mimirConfig" . | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mimir
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- toYaml $labels | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http, appProtocol: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mimir-headless
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- toYaml $labels | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mimir
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: mimir-headless
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- toYaml $labels | nindent 8 }}
+      annotations:
+        checksum/config: {{ include "observability.mimirConfig" . | sha256sum }}
+    spec:
+      serviceAccountName: mimir
+      automountServiceAccountToken: false
+      priorityClassName: {{ $m.priorityClassName }}
+      nodeSelector:
+        {{- toYaml $m.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml $m.tolerations | nindent 8 }}
+      terminationGracePeriodSeconds: {{ $m.terminationGracePeriodSeconds }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mimir
+          image: "{{ $m.image.repository }}:{{ $m.image.tag }}@{{ $m.image.digest }}"
+          args: [-config.file=/etc/mimir/mimir.yaml]
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            initialDelaySeconds: 15
+          livenessProbe:
+            httpGet: { path: /ready, port: http }
+            # replaying the write-ahead log after an interruption takes a while
+            initialDelaySeconds: 120
+            failureThreshold: 10
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          {{- with $m.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/mimir }
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: mimir }
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ $m.persistence.size }}

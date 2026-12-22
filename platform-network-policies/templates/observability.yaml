@@ -1,0 +1,27 @@
+{{- if .Values.observability.enabled }}
+{{- range .Values.observability.namespaces }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: observability-backends
+  namespace: {{ . }}
+  labels:
+    {{- include "pnp.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: >-
+    Mimir, Loki, Tempo and Pyroscope have no login: only pods of this namespace (the gateway collector, each other) and Grafana reach them.
+  endpointSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [mimir, loki, tempo, pyroscope] }
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ . }}
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ $.Values.observability.grafanaNamespace }}
+            app.kubernetes.io/name: grafana
+{{- end }}
+{{- end }}

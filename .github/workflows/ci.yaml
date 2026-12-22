@@ -104,8 +104,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build chart dependencies (file:// sub-charts)
+      - name: Build chart dependencies (file:// sub-charts and the upstream charts of observability)
         run: |
+          # `helm dependency build` needs every remote repository of a Chart.yaml to be known
+          helm repo add grafana https://grafana.github.io/helm-charts
+          helm repo add grafana-community https://grafana-community.github.io/helm-charts
           # Every chart except the umbrella first, then the umbrella (it packages the others).
           for dir in */; do
             chart=${dir%/}
@@ -321,8 +324,11 @@ jobs:
           tar -xzf kyverno.tgz kyverno
           sudo install -m 0755 kyverno /usr/local/bin/kyverno
 
-      - name: Build chart dependencies (file:// sub-charts)
+      - name: Build chart dependencies (file:// sub-charts and the upstream charts of observability)
         run: |
+          # `helm dependency build` needs every remote repository of a Chart.yaml to be known
+          helm repo add grafana https://grafana.github.io/helm-charts
+          helm repo add grafana-community https://grafana-community.github.io/helm-charts
           for dir in */; do
             chart=${dir%/}
             [ -f "$chart/Chart.yaml" ] || continue

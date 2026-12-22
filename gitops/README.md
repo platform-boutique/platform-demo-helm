@@ -33,10 +33,10 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 | mesh / 10 | `istiod` | `mesh` | The control plane, from the vendored chart `istiod/` (upstream 1.32.2 plus a host-network switch) with `clusters/main/values/istiod.yaml`: profile ambient, node network, platform pool, `meshConfig.defaultHttpRetryPolicy.attempts: 0`, untaint controller | The node agents need istiod; Healthy only with a Ready pod |
 | mesh / 20 | `istio-cni` | `mesh` | The CNI node agent (DaemonSet, every node, tolerates all taints; chart `istio/cni` 1.32.2) | Redirects enrolled pods' traffic to ztunnel; istiod removes the startup taint when it is Ready |
 | mesh / 30 | `ztunnel` | `mesh` | The per-node proxy (DaemonSet, every node, tolerates all taints; chart `istio/ztunnel` 1.32.2) | Last: needs istiod for certificates and the CNI agent for redirection |
-| platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system (the Istio gateway `other` is the way in) | Rules exist before the pods |
+| platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system (the Istio gateway `other` is the way in); ingress rules of the observability backends | Rules exist before the pods |
 | platform / 5 | `aws-load-balancer-controller` | `lb-controller` | AWS Load Balancer Controller (chart 3.8.0) in `kube-system`, on the host network (webhooks 9444); registers nodes in Terraform's target groups; no Ingress, no load balancers | The `TargetGroupBinding` CRD and webhooks before the gateways' bindings (wave 10) |
 | platform / 5 | `strimzi-operator` | `platform` | Strimzi cluster operator (chart 1.4.0, `strimzi.io/charts`) in `strimzi-system`, on the platform pool, watching `dev-kafka`, `stage-kafka`, `prod-kafka` | The Kafka CRDs and the operator must exist before the Kafka resources of the add-ons (wave 10) |
-| platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway` (two Istio gateways, bindings, routes), `dex`, `backstage`, and `dev-kafka`, `stage-kafka`, `prod-kafka` (chart `strimzi-kafka`, one per environment; from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
+| platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway` (two Istio gateways, bindings, routes), `dex`, `backstage`, `stage-observability` and `prod-observability` ([Observability](#observability)), and `dev-kafka`, `stage-kafka`, `prod-kafka` (chart `strimzi-kafka`, one per environment; from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
 | platform / 10 | `metrics-server` | `platform` | metrics-server (chart 3.14.0) in `kube-system`, on the host network (port 4443); with its own platform placement | `metrics.k8s.io` for HorizontalPodAutoscalers and `kubectl top`; the API server must reach it, which the pod network does not allow |
 | platform / 20 | `argocd` | `platform-admin` | Argo CD managing itself from `argocd/values.yaml` (admin off, Dex SSO) | Last on purpose: `admin.enabled=false` is applied only after the `argocd-oidc` Secret exists and Dex was deployed |
 | workloads / 20 | ApplicationSet `platform-workloads` | `workloads` | The shop, three environments (`dev-`, `stage-`, `prod-<app>`): per environment 10 services, `product-catalog-db` and `cart-redis` StatefulSets, each in its own namespace | Needs security (policies, mutation, secrets) but not Dex/Backstage, hence the same wave as platform: a missing GitHub OAuth parameter must not keep the shop from deploying |
@@ -100,6 +100,14 @@ kubectl get gateways,targetgroupbindings -A              # both gateways Program
 policies/tests/live/adversarial.sh                       # live admission suite
 curl -sI https://argocd.platform-demo.click | head -3    # 200 from the ALB through the gateway; the same for backstage, dex (/.well-known/openid-configuration), shop, dev.shop, stage.shop
 ```
+
+## Observability
+
+The chart [`observability/`](../observability/values.yaml) is one stack: Mimir, Loki, Tempo and Pyroscope, each monolithic with one replica and a `gp3` volume, on the platform pool. It is installed twice, `stage-observability` in `stage-monitoring` and `prod-observability` in `prod-monitoring` (dev has none); what differs (buckets, IAM role, sizes) is in `clusters/main/values/<stack>-observability.yaml`, whose `<ACCOUNT_ID>` placeholders must be replaced with the AWS account id. Loki, Tempo and Pyroscope are upstream charts pinned in `observability/Chart.yaml`; Mimir is the chart's own template, because there is no monolithic upstream chart. Change the Mimir image by tag and digest together.
+
+- **Tenants** (header `X-Scope-OrgID`, set by the collectors): `prod` and `platform` in the prod stack, `stage` in the stage stack.
+- **Data:** 7 days retention in every backend, in the S3 buckets of `stacks/foundation` (infra-terraform), one IAM role per stack. The volume holds recent data that is not in S3 yet; a Spot interruption can lose it. Mimir and Loki flush to S3 on a normal shutdown. Pyroscope keeps the index of its blocks (the metastore) on the volume: when the volume is deleted, as by a destroy, the profiles stay in S3 but cannot be queried.
+- **Access:** no login. `platform-network-policies` lets only pods of the stack's namespace and Grafana (`monitoring`) reach them.
 
 ## Gateways on EKS
 
