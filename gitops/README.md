@@ -10,7 +10,7 @@ platform-root  (Terraform; path gitops/apps)
  |-- layer-security   (wave 10)  gitops/layers/security
  |     |-- external-secrets  (0) -> external-secrets-config (10) + reloader (10) -> kyverno (20) -> policies (30)
  |-- layer-platform   (wave 20)  gitops/layers/platform
- |     |-- platform-network-policies (0) -> platform-addons ApplicationSet (10) -> argocd (20)
+ |     |-- platform-network-policies (0) -> platform-addons ApplicationSet (10) + metrics-server (10) -> argocd (20)
  |     |                                     `-- platform-gateway, dex, backstage   (clusters/main/addons.yaml)
  `-- layer-workloads  (wave 20)  gitops/layers/workloads
        `-- platform-workloads ApplicationSet -> <env>-<app> x 12 for each of dev, stage, prod   (envs/<env>/workloads.yaml)
@@ -29,12 +29,13 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 | security / 30 | `policies` | `security` | Chart `policies/` (enforcing: workload scope; reporting: platform scope), incl. node placement by tenant | Needs the Kyverno CRDs |
 | platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system | Rules exist before the pods |
 | platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway`, `dex`, `backstage` (from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
+| platform / 10 | `metrics-server` | `platform` | metrics-server (chart 3.14.0) in `kube-system`, on the host network (port 4443); with its own platform placement | `metrics.k8s.io` for HorizontalPodAutoscalers and `kubectl top`; the API server must reach it, which the pod network does not allow |
 | platform / 20 | `argocd` | `platform-admin` | Argo CD managing itself from `argocd/values.yaml` (admin off, Dex SSO) | Last on purpose: `admin.enabled=false` is applied only after the `argocd-oidc` Secret exists and Dex was deployed |
 | workloads / 20 | ApplicationSet `platform-workloads` | `workloads` | The shop, three environments (`dev-`, `stage-`, `prod-<app>`): per environment 10 services, `product-catalog-db` and `cart-redis` StatefulSets, each in its own namespace | Needs security (policies, mutation, secrets) but not Dex/Backstage, hence the same wave as platform: a missing GitHub OAuth parameter must not keep the shop from deploying |
 
 Generated Applications (ApplicationSets) cannot be ordered against each other - the controller creates them, a sync does not - so the shop's services and the add-ons rely on retries until their dependencies are up (as before).
 
-**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace and PriorityClass), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `platform` (namespaced add-on resources and the two ClusterRoles Dex/Backstage need; **no Namespace rights**), `workloads` (namespaced resources in the three shop namespaces only, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
+**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace and PriorityClass), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `platform` (namespaced add-on resources, the two ClusterRoles Dex/Backstage need and the metrics-server `APIService`; **no Namespace rights**), `workloads` (namespaced resources in the three shop namespaces only, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
 
 ## How to ...
 
