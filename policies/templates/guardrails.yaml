@@ -1,4 +1,4 @@
-{{- $policed := concat (get .Values.scopes "workload") (get .Values.scopes "platform") -}}
+{{- $policed := concat (include "pd.scope" (list . "workload") | fromJsonArray) (include "pd.scope" (list . "platform") | fromJsonArray) -}}
 
 {{- include "pd.vpol" (dict "root" . "name" "restrict-service-types" "scopes" (list "workload")
   "title" "Services are ClusterIP only"
@@ -122,7 +122,7 @@
   expression: >-
     object.metadata.name in variables.workload ||
     (has(object.metadata.labels) && 'platform.demo/profile' in object.metadata.labels &&
-     object.metadata.labels['platform.demo/profile'] == 'workload')` (toJson (get .Values.scopes "workload")) (toJson (get .Values.scopes "platform")))
+     object.metadata.labels['platform.demo/profile'] == 'workload')` (include "pd.scope" (list . "workload")) (include "pd.scope" (list . "platform")))
   "validations" `- expression: >-
     !variables.isWorkload || variables.level == 'restricted'
   messageExpression: >-

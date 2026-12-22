@@ -6,9 +6,9 @@ policies: [../../.rendered/placement.yaml]
 resources: [resources.yaml]
 values:
   namespaceSelector:
-    - { name: platform-demo, labels: { platform.demo/tenant: prod } }
-    - { name: stage-platform-demo, labels: { platform.demo/tenant: stage } }
-    - { name: dev-platform-demo, labels: { platform.demo/tenant: dev } }
+    - { name: prod-frontend, labels: { platform.demo/tenant: prod } }
+    - { name: stage-frontend, labels: { platform.demo/tenant: stage } }
+    - { name: dev-frontend, labels: { platform.demo/tenant: dev } }
     - { name: argocd, labels: { platform.demo/tenant: platform } }
     - { name: backstage, labels: { platform.demo/tenant: platform } }
 results:

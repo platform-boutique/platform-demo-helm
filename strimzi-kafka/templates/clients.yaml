@@ -89,7 +89,7 @@ metadata:
     {{- include "sk.labels" $ | nindent 4 }}
 spec:
   refreshInterval: {{ $v.secrets.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: {{ $v.secrets.parameterStore }} }
+  secretStoreRef: { kind: ClusterSecretStore, name: {{ $v.secrets.parameterStore }}-{{ $v.environment }} }
   target:
     name: {{ $v.secrets.credentialsSecret }}
     creationPolicy: Owner

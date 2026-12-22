@@ -12,7 +12,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   refreshInterval: {{ .Values.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store }
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-platform }
   target:
     name: {{ .Values.backstage.secretName }}
     creationPolicy: Owner
@@ -29,7 +29,8 @@ spec:
     {{- end }}
 ---
 # The RDS-managed master password, merged into the same Secret. RDS names the Secrets Manager secret `rds!db-<random id>` and the id changes
-# every time the database is built, so it cannot be written down in Git: it is FOUND by name (the platform has one RDS instance).
+# every time the database is built, so it cannot be written down in Git: it is FOUND by name pattern and tag (every database has such a
+# secret; only Backstage's carries the tag, see values `rds`).
 # The secret is JSON {username,password}; the template keeps only the password. Rotated by RDS every 7 days; Reloader restarts Backstage.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -41,7 +42,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
 spec:
   refreshInterval: {{ .Values.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: aws-secrets-manager }
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-secrets-manager-platform }
   target:
     name: {{ .Values.backstage.secretName }}
     # The first ExternalSecret owns the Secret; this one adds a key to it.
@@ -54,3 +55,4 @@ spec:
   dataFrom:
     - find:
         name: { regexp: {{ $r.masterSecretNameRegexp | quote }} }
+        tags: {{- toYaml $r.masterSecretTags | nindent 10 }}

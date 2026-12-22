@@ -9,12 +9,19 @@ actions: {}
 # The platform scope (argocd, backstage, sso) is reported but never enforced unless this is true.
 enforcePlatform: false
 
-# Namespaces by profile. Policies name them explicitly (not by label) so a namespace cannot opt out by being relabelled.
-scopes:
-  # our services: the strict profile. One namespace per shop environment (envs/<env>/workloads.yaml); CI fails when an environment's
-  # namespace is missing here, because an unlisted namespace would silently get NO policy.
-  workload: [platform-demo, dev-platform-demo, stage-platform-demo]
-  platform: [argocd, backstage, sso]  # third-party stacks and the portal: registry/resources/probes checks, never the identity rules
+# The namespace list, given by clusters/<cluster>/values/cluster-bootstrap.yaml (name, profile, tenant). The policed namespaces are generated
+# from it and named explicitly in the policies (not selected by label), so a namespace cannot opt out by being relabelled:
+#   profile workload   the service namespaces <env>-<app>: the strict profile
+#   profile platform   third-party stacks and the portal: registry/resources/probes checks, never the identity rules
+namespaces: []
+
+# Secret stores a namespace may use, by its tenant (label platform.demo/tenant): INFRA-PLAN MT-8. The stores are those of
+# external-secrets-config.
+secretStores:
+  dev: [aws-parameter-store-dev, aws-secrets-manager-dev]
+  stage: [aws-parameter-store-stage, aws-secrets-manager-stage]
+  prod: [aws-parameter-store-prod, aws-secrets-manager-prod]
+  platform: [aws-parameter-store-platform, aws-secrets-manager-platform]
 
 # Namespaces of the two Istio gateways (INFRA-PLAN 5.6): `gateway-system` (everything but prod; platform pool) and `prod-gateway` (prod
 # pool). Their Services are the only NodePorts of the cluster (the ALB reaches them through TargetGroupBindings), and changes to
@@ -182,13 +189,29 @@ placement:
 breakGlass:
   annotation: platform.demo/break-glass
 
-# Defaults generated into every namespace labelled platform.demo/profile=workload.
+# Defaults generated into every namespace of a type (label platform.demo/profile): a ResourceQuota and a LimitRange sized by type
+# (INFRA-PLAN MT-3; generous at first, numbers after the load test), and for service namespaces a default-deny CiliumNetworkPolicy.
 baseline:
   enabled: true
-  quota: { pods: "40", requestsCpu: "4", requestsMemory: 4Gi, limitsMemory: 8Gi }
-  limitRange:
-    defaultRequest: { cpu: 10m, memory: 32Mi }
-    default: { memory: 128Mi }
+  types:
+    workload:
+      defaultDeny: true
+      quota: { pods: "40", requestsCpu: "4", requestsMemory: 4Gi, limitsMemory: 8Gi }
+      limitRange:
+        defaultRequest: { cpu: 10m, memory: 32Mi }
+        default: { memory: 128Mi }
+    kafka:   # 3 brokers of 1Gi and the entity operator in prod
+      defaultDeny: false
+      quota: { pods: "20", requestsCpu: "4", requestsMemory: 8Gi, limitsMemory: 16Gi }
+      limitRange:
+        defaultRequest: { cpu: 10m, memory: 128Mi }
+        default: { memory: 512Mi }
+    waypoint:   # one proxy (limit 1Gi), three in prod
+      defaultDeny: false
+      quota: { pods: "10", requestsCpu: "2", requestsMemory: 2Gi, limitsMemory: 8Gi }
+      limitRange:
+        defaultRequest: { cpu: 10m, memory: 32Mi }
+        default: { memory: 256Mi }
 
 # Further exceptions to ValidatingPolicies, each rendered as a PolicyException in the kyverno namespace. `condition` is CEL over the
 # admitted object (a pod); keep it as narrow as possible and give a reason.

@@ -25,6 +25,19 @@ failurePolicy: Ignore
 {{- end -}}
 {{- end -}}
 
+{{/*
+Names of the namespaces of a scope as a JSON list: args = (root scope). Generated from the namespace list (values `namespaces`, i.e.
+clusters/<cluster>/values/cluster-bootstrap.yaml): workload and platform are the namespaces with that `profile`.
+*/}}
+{{- define "pd.scope" -}}
+{{- $root := index . 0 -}}{{- $scope := index . 1 -}}
+{{- $names := list -}}
+{{- range $root.Values.namespaces -}}
+{{- if eq (.profile | default "") $scope -}}{{- $names = append $names .name -}}{{- end -}}
+{{- end -}}
+{{- toJson $names -}}
+{{- end -}}
+
 {{/* namespaceSelector for a scope: args = (root scope). */}}
 {{- define "pd.nsSelector" -}}
 {{- $root := index . 0 -}}{{- $scope := index . 1 -}}
@@ -32,7 +45,7 @@ namespaceSelector:
   matchExpressions:
     - key: kubernetes.io/metadata.name
       operator: In
-      values: {{ toJson (get $root.Values.scopes $scope) }}
+      values: {{ include "pd.scope" (list $root $scope) }}
 {{- end -}}
 
 {{- define "pd.podRules" -}}

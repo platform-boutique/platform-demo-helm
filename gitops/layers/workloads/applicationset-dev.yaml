@@ -1,13 +1,13 @@
-# The shop: one Application per (environment, workload), named <env>-<app> (dev-frontend, stage-frontend, prod-frontend; the name must be
-# unique across environments and the Backstage plugins split it at the first dash). Adding a workload = one line in
-# envs/<env>/workloads.yaml (its namespace must be declared in clusters/main/values/cluster-bootstrap.yaml). Promotion = a PR that changes
-# image.tag and image.digest in envs/<env>/values/<app>.yaml. Value files, later ones win: envs/common.yaml (only what is identical
-# in every environment), envs/<env>/common.yaml (sizing of the environment), envs/<env>/values/<app>.yaml (per app). An environment is switched off by `[]` in its workloads.yaml.
+# The shop of tenant dev: one Argo CD Application per line of envs/dev/workloads.yaml, named dev-<app> (the name must be unique across
+# environments and the Backstage plugins split it at the first dash), in AppProject dev. Adding a workload = one line there (its namespace
+# must be declared in clusters/main/values/cluster-bootstrap.yaml). Promotion = a PR that changes image.tag and image.digest in
+# envs/dev/values/<app>.yaml. Value files, later ones win: envs/common.yaml (only what is identical in every environment),
+# envs/dev/common.yaml (sizing), envs/dev/values/<app>.yaml (per app). The environment is switched off by `[]` in its workloads.yaml.
 # An entry may carry `cluster: <name>` (default in-cluster) for the day the shop moves to its own cluster.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: platform-workloads
+  name: workloads-dev
   namespace: argocd
 spec:
   goTemplate: true
@@ -18,19 +18,17 @@ spec:
         revision: main
         requeueAfterSeconds: 120
         files:
-          - path: "envs/*/workloads.yaml"
-        values:
-          env: '{{ index .path.segments 1 }}'
+          - path: "envs/dev/workloads.yaml"
   template:
     metadata:
-      name: '{{ .values.env }}-{{ .app }}'
+      name: 'dev-{{ .app }}'
       labels:
         app.kubernetes.io/part-of: platform-demo
-        platform.demo/env: '{{ .values.env }}'
+        platform.demo/env: dev
         platform.demo/kind: workload
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
-      project: workloads
+      project: dev
       source:
         repoURL: https://github.com/platform-boutique/platform-demo-helm.git
         targetRevision: main
@@ -40,12 +38,12 @@ spec:
           ignoreMissingValueFiles: true
           valueFiles:
             - '../envs/common.yaml'
-            - '../envs/{{ .values.env }}/common.yaml'
-            - '../envs/{{ .values.env }}/values/{{ .app }}.yaml'
+            - '../envs/dev/common.yaml'
+            - '../envs/dev/values/{{ .app }}.yaml'
       destination: { name: '{{ index . "cluster" | default "in-cluster" }}', namespace: '{{ .namespace }}' }
       syncPolicy:
         automated: { prune: true, selfHeal: true }
-        # The namespace (restricted, workload profile, tenant) is declared in clusters/main/values/cluster-bootstrap.yaml, not created here.
+        # The namespace (labels, tenant) is declared in clusters/main/values/cluster-bootstrap.yaml, not created here.
         syncOptions: [ServerSideApply=true, PruneLast=true]
         retry:
           limit: 6

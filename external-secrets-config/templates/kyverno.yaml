@@ -11,7 +11,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   refreshInterval: {{ .Values.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store }
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-platform }
   target:
     name: {{ .Values.kyverno.dockerhubSecretName }}
     creationPolicy: Owner

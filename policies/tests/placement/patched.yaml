@@ -1,6 +1,6 @@
 apiVersion: v1
 kind: Pod
-metadata: { name: prod-frontend, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: prod-frontend, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
@@ -10,7 +10,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: prod-ads, namespace: platform-demo, labels: { app.kubernetes.io/name: ad-service } }
+metadata: { name: prod-ads, namespace: prod-frontend, labels: { app.kubernetes.io/name: ad-service } }
 spec:
   nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-low
@@ -20,7 +20,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: stage-frontend, namespace: stage-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: stage-frontend, namespace: stage-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   nodeSelector: { platform.demo/pool: nonprod }
   priorityClassName: nonprod-stage
@@ -30,7 +30,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: dev-ads, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: ad-service } }
+metadata: { name: dev-ads, namespace: dev-frontend, labels: { app.kubernetes.io/name: ad-service } }
 spec:
   nodeSelector: { platform.demo/pool: nonprod }
   priorityClassName: nonprod-dev
@@ -60,7 +60,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: prod-default-tolerations, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: prod-default-tolerations, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
@@ -72,7 +72,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: prod-already-placed, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: prod-already-placed, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
@@ -82,7 +82,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: prod-own-class, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: prod-own-class, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   nodeSelector: { topology.kubernetes.io/zone: eu-west-1a, platform.demo/pool: prod }
   priorityClassName: prod-low
@@ -92,7 +92,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: dev-wrong-pool, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: dev-wrong-pool, namespace: dev-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   nodeSelector: { platform.demo/pool: nonprod }
   priorityClassName: nonprod-dev

@@ -1,6 +1,6 @@
 apiVersion: v1
 kind: Namespace
-metadata: { name: platform-demo, labels: { kubernetes.io/metadata.name: platform-demo, pod-security.kubernetes.io/enforce: restricted, platform.demo/profile: workload } }
+metadata: { name: prod-frontend, labels: { kubernetes.io/metadata.name: prod-frontend, pod-security.kubernetes.io/enforce: restricted, platform.demo/profile: workload } }
 ---
 apiVersion: v1
 kind: Namespace
@@ -12,22 +12,22 @@ metadata: { name: prod-gateway, labels: { kubernetes.io/metadata.name: prod-gate
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: clusterip, namespace: platform-demo }
+metadata: { name: clusterip, namespace: prod-frontend }
 spec: { type: ClusterIP, ports: [{ port: 80 }] }
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: nodeport, namespace: platform-demo }
+metadata: { name: nodeport, namespace: prod-frontend }
 spec: { type: NodePort, ports: [{ port: 80 }] }
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: loadbalancer, namespace: platform-demo }
+metadata: { name: loadbalancer, namespace: prod-frontend }
 spec: { type: LoadBalancer, ports: [{ port: 80 }] }
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: external-ip, namespace: platform-demo }
+metadata: { name: external-ip, namespace: prod-frontend }
 spec: { type: ClusterIP, externalIPs: ["1.2.3.4"], ports: [{ port: 80 }] }
 ---
 apiVersion: v1
@@ -52,22 +52,22 @@ spec: { type: LoadBalancer, ports: [{ port: 80 }] }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
-metadata: { name: ours, namespace: platform-demo }
+metadata: { name: ours, namespace: prod-frontend }
 spec: { hostnames: [shop.platform-demo.click], rules: [{ backendRefs: [{ name: frontend, port: 80 }] }] }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
-metadata: { name: foreign, namespace: platform-demo }
+metadata: { name: foreign, namespace: prod-frontend }
 spec: { hostnames: [bank.example.com], rules: [{ backendRefs: [{ name: frontend, port: 80 }] }] }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
-metadata: { name: suffix-trick, namespace: platform-demo }
+metadata: { name: suffix-trick, namespace: prod-frontend }
 spec: { hostnames: [evilplatform-demo.click], rules: [{ backendRefs: [{ name: frontend, port: 80 }] }] }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
-metadata: { name: no-hostnames, namespace: platform-demo }
+metadata: { name: no-hostnames, namespace: prod-frontend }
 spec: { rules: [{ backendRefs: [{ name: frontend, port: 80 }] }] }
 ---
 apiVersion: v1
@@ -90,26 +90,26 @@ apiVersion: v1
 kind: Namespace
 metadata: { name: unrelated }
 ---
-# Shop environments: dev and stage are workload namespaces like platform-demo (listed in scopes.workload), so they must enforce restricted too.
+# Shop environments: dev and stage are workload namespaces like prod-frontend (listed in scopes.workload), so they must enforce restricted too.
 apiVersion: v1
 kind: Namespace
-metadata: { name: dev-platform-demo, labels: { kubernetes.io/metadata.name: dev-platform-demo, pod-security.kubernetes.io/enforce: restricted, platform.demo/profile: workload } }
+metadata: { name: dev-frontend, labels: { kubernetes.io/metadata.name: dev-frontend, pod-security.kubernetes.io/enforce: restricted, platform.demo/profile: workload } }
 ---
 apiVersion: v1
 kind: Namespace
-metadata: { name: stage-platform-demo, labels: { kubernetes.io/metadata.name: stage-platform-demo, pod-security.kubernetes.io/enforce: baseline } }
+metadata: { name: stage-frontend, labels: { kubernetes.io/metadata.name: stage-frontend, pod-security.kubernetes.io/enforce: baseline } }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
-metadata: { name: dev-host, namespace: dev-platform-demo }
+metadata: { name: dev-host, namespace: dev-frontend }
 spec: { hostnames: [dev.shop.platform-demo.click], rules: [{ backendRefs: [{ name: frontend, port: 80 }] }] }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
-metadata: { name: stage-host, namespace: stage-platform-demo }
+metadata: { name: stage-host, namespace: stage-frontend }
 spec: { hostnames: [stage.shop.platform-demo.click], rules: [{ backendRefs: [{ name: frontend, port: 80 }] }] }
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: nodeport-stage, namespace: stage-platform-demo }
+metadata: { name: nodeport-stage, namespace: stage-frontend }
 spec: { type: NodePort, ports: [{ port: 80 }] }

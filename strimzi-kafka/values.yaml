@@ -65,7 +65,7 @@ clients:
 # (docs/secrets.md). Read by External Secrets twice: in <env>-kafka for the KafkaUser and in the service's namespace for the pod.
 secrets:
   ssmPrefix: /platform-demo
-  parameterStore: aws-parameter-store      # ClusterSecretStore (external-secrets-config)
+  parameterStore: aws-parameter-store      # ClusterSecretStore of the environment's tenant: <this>-<environment> (external-secrets-config)
   refreshInterval: 1h
   credentialsSecret: kafka-credentials     # in the service namespace: KAFKA_SASL_USERNAME, KAFKA_SASL_PASSWORD
   caSecret: kafka-ca                       # in the service namespace: ca.crt (public certificate only, KF-4)

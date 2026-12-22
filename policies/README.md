@@ -19,7 +19,7 @@ All policies use the CEL policy types of `policies.kyverno.io/v1` (`ValidatingPo
 
 ## Catalog
 
-Scope **workload** = the three shop namespaces `platform-demo` (prod), `stage-platform-demo` and `dev-platform-demo` (strict, enforced; they are the same in every respect, see [Environments](../docs/environments.md)). Scope **platform** = `argocd`, `backstage`, `sso` (third-party stacks, the developer portal and Dex: only the generic checks, reported but never enforced unless `enforcePlatform: true`; their images - Dex, PostgreSQL, the portal - are on the platform allow-list in `values.yaml`). Namespaces are named in `values.yaml` (`scopes`), not selected by label, so a namespace cannot opt out by being relabelled. The flip side: a namespace missing from `scopes.workload` gets no policy at all, so `render-envs.py` fails the pull request when an environment's namespace is not listed (and `tests/pod-identity` documents the effect).
+Scope **workload** = the service namespaces `<env>-<app>` of dev, stage and prod (strict, enforced; see [Environments](../docs/environments.md)). Scope **platform** = `argocd`, `backstage`, `sso` (third-party stacks, the developer portal and Dex: only the generic checks, reported but never enforced unless `enforcePlatform: true`; their images - Dex, PostgreSQL, the portal - are on the platform allow-list in `values.yaml`). The namespaces of a scope are **generated** from the namespace list of `cluster-bootstrap` (given to this chart as a second value file, by `profile`) and written into the policies by name, not selected by label, so a namespace cannot opt out by being relabelled. The flip side: a namespace missing from the list gets no policy at all (`tests/pod-identity` documents the effect); `render-envs.py` fails the pull request when an app's namespace is not declared or the list is not passed to the policies.
 
 | Policy | Kind | Scope | Rule |
 |---|---|---|---|
@@ -41,7 +41,9 @@ Scope **workload** = the three shop namespaces `platform-demo` (prod), `stage-pl
 | `pd-placement-<tenant>-mutate` (prod, stage, dev, platform) | Mutating | namespaces labelled `platform.demo/tenant=<tenant>` | node pool, toleration and priority class of the tenant (see Node placement); `failurePolicy: Fail` |
 | `pd-placement-<tenant>` (platform: `pd-placement`) | Validating | same | only the pool's toleration and the node-condition tolerations, no `spec.nodeName`, only the tenant's priority classes |
 | `pd-backstage-kubernetes-id` | Mutating | workload | copies `app.kubernetes.io/name` into `backstage.io/kubernetes-id` (the Backstage Kubernetes plugin's selector) |
-| `pd-namespace-baseline` | Generating | namespaces labelled `platform.demo/profile: workload` | ResourceQuota, LimitRange (defaults for containers that declare nothing) and a `default-deny` CiliumNetworkPolicy; kept in sync, regenerated within seconds if deleted |
+| `pd-namespace-baseline` (+`-kafka`, `-waypoint`) | Generating | namespaces labelled `platform.demo/profile: workload` / `kafka` / `waypoint` | ResourceQuota and LimitRange sized by namespace type (`baseline.types`); service namespaces also a `default-deny` CiliumNetworkPolicy; kept in sync, regenerated within seconds if deleted |
+| `pd-secret-store-<tenant>` | Validating | namespaces labelled `platform.demo/tenant=<tenant>` | an ExternalSecret names only its tenant's ClusterSecretStores (`secretStores`) |
+| `pd-secret-store-provider` | Validating | cluster | a namespaced SecretStore uses the `kubernetes` provider only (an AWS one would sign in with the platform's role) |
 
 Mutations only touch Pods (autogen off), so Deployments stay exactly as rendered and Argo CD sees no drift.
 
@@ -74,12 +76,12 @@ Do not use `spec.images` in an exception: Kyverno before 1.19.1 ignored it (the 
 
 ## Break-glass
 
-`kubectl exec`, `attach` and `kubectl debug` into pods of the shop namespaces (`platform-demo`, `stage-platform-demo`, `dev-platform-demo`) are refused. For an incident:
+`kubectl exec`, `attach` and `kubectl debug` into pods of the shop namespaces are refused. For an incident:
 
 ```bash
-kubectl -n platform-demo annotate pod <pod> platform.demo/break-glass=true
-kubectl -n platform-demo exec -it <pod> -- sh
-kubectl -n platform-demo annotate pod <pod> platform.demo/break-glass-          # always remove it again
+kubectl -n prod-frontend annotate pod <pod> platform.demo/break-glass=true
+kubectl -n prod-frontend exec -it <pod> -- sh
+kubectl -n prod-frontend annotate pod <pod> platform.demo/break-glass-          # always remove it again
 ```
 
 Annotating a pod needs `update` on pods, i.e. the same trust level as exec, but it is a deliberate, visible (audit log, `kubectl get pod -o yaml`) step. Images here are mostly distroless/read-only, so also consider `kubectl debug --profile=restricted`.
@@ -88,7 +90,7 @@ Annotating a pod needs `update` on pods, i.e. the same trust level as exec, but 
 
 | Layer | How | What it proves |
 |---|---|---|
-| Unit tests | `kyverno test policies/tests` (identity, image source, hardening, guardrails, mutation, placement). Render first: `helm template policies policies -f clusters/main/values/policies.yaml -s templates/<file>.yaml > policies/.rendered/<file>.yaml` | each rule passes good and rejects bad fixtures |
+| Unit tests | `kyverno test policies/tests` (identity, image source, hardening, guardrails, mutation, placement). Render first: `helm template policies policies -f clusters/main/values/cluster-bootstrap.yaml -f clusters/main/values/policies.yaml -s templates/<file>.yaml > policies/.rendered/<file>.yaml` | each rule passes good and rejects bad fixtures |
 | Rendered environments | `.github/scripts/policy-check.sh <dir with render-envs.py output>` (CI job *Kyverno policy tests*) | every workload/add-on that Argo CD would deploy satisfies the policies that can be evaluated offline; a chart change that admission would refuse fails the PR |
 | Live | `policies/tests/live/adversarial.sh` (33 cases, needs cluster-admin; dry-runs and impersonation, creates nothing) | the policies as deployed: identity theft, foreign/unpinned images, NodePort, foreign HTTPRoute, a non-admin editing CiliumNetworkPolicy, namespace Pod Security, node placement, exec/debug with and without break-glass; each denial is asserted to come from the intended policy |
 
@@ -164,4 +166,4 @@ Add its name to `identity.workloads` (and a ServiceAccount of the same name; the
 
 ## Adding a shop environment
 
-Add its namespace to `scopes.workload` in `values.yaml` and give it the same labels as the other shop namespaces in `../clusters/main/values/cluster-bootstrap.yaml`. Nothing else changes: the policies match namespaces, not environments, and the workload names (`identity.workloads`) and image repositories are the same in every environment. Add a fixture for the new namespace next to the existing ones in `tests/` (see `tests/pod-identity` for dev and stage). `render-envs.py` fails the pull request while the namespace is missing from the list.
+Declare its namespaces in `../clusters/main/values/cluster-bootstrap.yaml` (name `<env>-...`, `profile`, `tenant`): the policed namespaces follow from the list. Add `placement.tenants.<env>` and `secretStores.<env>` in `values.yaml`, and add a fixture for a new namespace next to the existing ones in `tests/` (see `tests/pod-identity`). The workload names (`identity.workloads`) and image repositories are the same in every environment.

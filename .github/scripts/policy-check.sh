@@ -6,12 +6,13 @@
 # Needs: helm, kyverno (CLI), python3 with PyYAML. Run from the repository root.
 set -euo pipefail
 rendered="${1:?usage: policy-check.sh <rendered-dir>}"
-cluster_values=clusters/main/values/policies.yaml   # the policies are cluster-wide: one cluster today
+# The policies are cluster-wide (one cluster today). The namespace list is theirs too: the policed namespaces are generated from it.
+cluster_values=(-f clusters/main/values/cluster-bootstrap.yaml -f clusters/main/values/policies.yaml)
 out=policies/.rendered
 rm -rf "$out"; mkdir -p "$out"
 
-for t in identity images hardening guardrails mutation placement; do
-  helm template policies policies -f "$cluster_values" -s "templates/$t.yaml" > "$out/$t.yaml"
+for t in identity images hardening guardrails mutation placement secrets; do
+  helm template policies policies "${cluster_values[@]}" -s "templates/$t.yaml" > "$out/$t.yaml"
 done
 
 echo "::group::kyverno test"
@@ -30,7 +31,7 @@ python3 - "$out" <<'PY'
 import glob, sys, yaml
 out = sys.argv[1]
 keep = []
-for f in ("identity", "images", "hardening", "guardrails"):
+for f in ("identity", "images", "hardening", "guardrails", "secrets"):
     for d in yaml.safe_load_all(open(f"{out}/{f}.yaml")):
         if d and d.get("spec", {}).get("evaluation", {}).get("background", {}).get("enabled", True):
             keep.append(d)

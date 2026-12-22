@@ -19,7 +19,7 @@ import sys
 import yaml
 
 rendered, out = sys.argv[1], sys.argv[2]
-CLUSTER_SCOPED = {"Namespace", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition", "CiliumClusterwideNetworkPolicy"}
+CLUSTER_SCOPED = {"Namespace", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition", "CiliumClusterwideNetworkPolicy", "ClusterSecretStore"}
 
 app_info = {}  # file name -> (where, namespace)
 for path in sorted(glob.glob("envs/*/workloads.yaml")):

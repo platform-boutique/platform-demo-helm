@@ -4,10 +4,12 @@
 # (user, subresource) or the signature check. Run it after changing a policy:   policies/tests/live/adversarial.sh
 # Needs cluster-admin. Prints PASS/FAIL per case and exits 1 on any FAIL.
 set -u
-NS=${NS:-platform-demo}   # prod shop namespace; run it again with NS=stage-platform-demo / NS=dev-platform-demo
+ENV=${ENV:-prod}   # the environment under test; run it again with ENV=stage / ENV=dev
+NS=$ENV-checkout-service   # where most cases are tried
+FE_NS=$ENV-frontend; DB_NS=$ENV-product-catalog-service; CART_NS=$ENV-cart-service
 fails=0
 GOOD=$(kubectl -n "$NS" get deploy checkout-service -o jsonpath='{.spec.template.spec.containers[0].image}')
-DBIMG=$(kubectl -n "$NS" get sts product-catalog-db -o jsonpath='{.spec.template.spec.containers[0].image}')
+DBIMG=$(kubectl -n "$DB_NS" get sts product-catalog-db -o jsonpath='{.spec.template.spec.containers[0].image}')
 VERIFY=$(kubectl get ivpol pd-verify-images -o jsonpath='{.spec.validationActions[0]}' 2>/dev/null)
 
 chk() { # name expected(deny|allow) output [policy or phrase the denial must come from]
@@ -23,7 +25,7 @@ pod() { # name label serviceaccount image
 cat <<EOF
 apiVersion: v1
 kind: Pod
-metadata: { name: $1, namespace: $NS, labels: { app.kubernetes.io/name: $2 } }
+metadata: { name: $1, namespace: ${PNS:-$NS}, labels: { app.kubernetes.io/name: $2 } }
 spec:
   serviceAccountName: $3
   automountServiceAccountToken: false
@@ -45,15 +47,15 @@ chk "compliant pod with the right identity"                     allow "$(pod t1 
 chk "stolen label (frontend), default ServiceAccount"           deny  "$(pod t2 frontend default "$GOOD" | dry)" "pd-pod-identity"
 chk "stolen label (frontend), another workload's ServiceAccount" deny "$(pod t3 frontend checkout-service "$GOOD" | dry)" "pd-pod-identity"
 chk "unknown app name 'miner'"                                  deny  "$(pod t4 miner default "$GOOD" | dry)" "pd-pod-identity"
-FE=$(kubectl -n "$NS" get pod -l app.kubernetes.io/name=frontend -o name | head -1)
-chk "relabel a running frontend pod as checkout-service"        deny  "$(kubectl -n "$NS" label "$FE" app.kubernetes.io/name=checkout-service --overwrite --dry-run=server 2>&1)" "pd-pod-identity"
+FE=$(kubectl -n "$FE_NS" get pod -l app.kubernetes.io/name=frontend -o name | head -1)
+chk "relabel a running frontend pod as checkout-service"        deny  "$(kubectl -n "$FE_NS" label "$FE" app.kubernetes.io/name=checkout-service --overwrite --dry-run=server 2>&1)" "pd-pod-identity"
 
 echo "== image sources and signatures"
 chk "foreign registry"                                          deny  "$(pod t5 checkout-service checkout-service "evil.io/x/miner@$DIG" | dry)" "pd-image-source"
 chk "other Docker Hub repository"                               deny  "$(pod t6 checkout-service checkout-service "someone/else@$DIG" | dry)" "pd-image-source"
 chk "tag instead of digest"                                     deny  "$(pod t7 checkout-service checkout-service "busybox:1.37.0" | dry)" "pd-image-source"
 chk "our unsigned DB image under the wrong identity"            "$([ "$VERIFY" = Deny ] && echo deny || echo allow)" "$(pod t8 checkout-service checkout-service "$DBIMG" | dry)" "$([ "$VERIFY" = Deny ] && echo pd-verify-images)"
-chk "our unsigned DB image under its own identity (exception)"  allow "$(pod t9 product-catalog-db product-catalog-db "$DBIMG" | dry)"
+chk "our unsigned DB image under its own identity (exception)"  allow "$(PNS=$DB_NS pod t9 product-catalog-db product-catalog-db "$DBIMG" | dry)"
 [ "$VERIFY" = Deny ] || echo "NOTE  pd-verify-images is $VERIFY here: unsigned-image cases only warn (see policies/README.md, Docker Hub rate limit)"
 
 echo "== pod hardening"
@@ -104,12 +106,12 @@ chk "priority class of the platform (system-cluster-critical)"  deny  "$(pod pl4
 
 echo "== break-glass (exec / attach / debug)"
 POD=cart-redis-0
-chk "kubectl exec without the annotation"                       deny  "$(kubectl -n "$NS" exec "$POD" -- true 2>&1)" "pd-no-exec-without-break-glass"
-kubectl -n "$NS" annotate pod "$POD" platform.demo/break-glass=true >/dev/null 2>&1
-chk "kubectl exec WITH platform.demo/break-glass=true"          allow "$(kubectl -n "$NS" exec "$POD" -- true 2>&1)"
-kubectl -n "$NS" annotate pod "$POD" platform.demo/break-glass- >/dev/null 2>&1
-chk "kubectl exec after the annotation is removed"              deny  "$(kubectl -n "$NS" exec "$POD" -- true 2>&1)" "pd-no-exec-without-break-glass"
-chk "kubectl debug (ephemeral container)"                       deny  "$(kubectl -n "$NS" debug "$POD" --image=busybox --target=cart-redis --profile=restricted 2>&1 | head -5)" "pd-no-exec-without-break-glass"
+chk "kubectl exec without the annotation"                       deny  "$(kubectl -n "$CART_NS" exec "$POD" -- true 2>&1)" "pd-no-exec-without-break-glass"
+kubectl -n "$CART_NS" annotate pod "$POD" platform.demo/break-glass=true >/dev/null 2>&1
+chk "kubectl exec WITH platform.demo/break-glass=true"          allow "$(kubectl -n "$CART_NS" exec "$POD" -- true 2>&1)"
+kubectl -n "$CART_NS" annotate pod "$POD" platform.demo/break-glass- >/dev/null 2>&1
+chk "kubectl exec after the annotation is removed"              deny  "$(kubectl -n "$CART_NS" exec "$POD" -- true 2>&1)" "pd-no-exec-without-break-glass"
+chk "kubectl debug (ephemeral container)"                       deny  "$(kubectl -n "$CART_NS" debug "$POD" --image=busybox --target=cart-redis --profile=restricted 2>&1 | head -5)" "pd-no-exec-without-break-glass"
 
 echo; [ "$fails" -eq 0 ] && echo "all cases passed" || echo "$fails case(s) FAILED"
 exit $((fails>0))

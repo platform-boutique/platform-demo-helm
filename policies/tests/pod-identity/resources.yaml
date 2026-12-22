@@ -1,14 +1,14 @@
 apiVersion: v1
 kind: Namespace
-metadata: { name: platform-demo, labels: { kubernetes.io/metadata.name: platform-demo } }
+metadata: { name: prod-frontend, labels: { kubernetes.io/metadata.name: prod-frontend } }
 ---
 apiVersion: v1
 kind: Namespace
-metadata: { name: dev-platform-demo, labels: { kubernetes.io/metadata.name: dev-platform-demo } }
+metadata: { name: dev-frontend, labels: { kubernetes.io/metadata.name: dev-frontend } }
 ---
 apiVersion: v1
 kind: Namespace
-metadata: { name: stage-platform-demo, labels: { kubernetes.io/metadata.name: stage-platform-demo } }
+metadata: { name: stage-frontend, labels: { kubernetes.io/metadata.name: stage-frontend } }
 ---
 apiVersion: v1
 kind: Namespace
@@ -16,48 +16,48 @@ metadata: { name: qa-platform-demo, labels: { kubernetes.io/metadata.name: qa-pl
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: good, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: good, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec: { serviceAccountName: frontend, containers: [{ name: c, image: "mladenovskistefan/frontend@sha256:aa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: stolen-label-default-sa, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: stolen-label-default-sa, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec: { serviceAccountName: default, containers: [{ name: c, image: "x" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: stolen-label-other-sa, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: stolen-label-other-sa, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec: { serviceAccountName: checkout-service, containers: [{ name: c, image: "x" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: unknown-name, namespace: platform-demo, labels: { app.kubernetes.io/name: miner } }
+metadata: { name: unknown-name, namespace: prod-frontend, labels: { app.kubernetes.io/name: miner } }
 spec: { serviceAccountName: miner, containers: [{ name: c, image: "x" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: no-label, namespace: platform-demo }
+metadata: { name: no-label, namespace: prod-frontend }
 spec: { serviceAccountName: default, containers: [{ name: c, image: "x" }] }
 ---
 # The other shop environments are policed exactly like production (scopes.workload lists their namespaces)
 apiVersion: v1
 kind: Pod
-metadata: { name: good-dev, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: good-dev, namespace: dev-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec: { serviceAccountName: frontend, containers: [{ name: c, image: "mladenovskistefan/frontend@sha256:aa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: good-stage, namespace: stage-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: good-stage, namespace: stage-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec: { serviceAccountName: frontend, containers: [{ name: c, image: "mladenovskistefan/frontend@sha256:aa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: unknown-name-dev, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: miner } }
+metadata: { name: unknown-name-dev, namespace: dev-frontend, labels: { app.kubernetes.io/name: miner } }
 spec: { serviceAccountName: miner, containers: [{ name: c, image: "x" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: stolen-label-stage, namespace: stage-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: stolen-label-stage, namespace: stage-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec: { serviceAccountName: default, containers: [{ name: c, image: "x" }] }
 ---
 # A namespace that is NOT listed in scopes.workload is not policed at all: this is why render-envs.py fails when an environment's

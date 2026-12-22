@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: stage
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: "The shop of tenant stage (envs/stage/workloads.yaml). One namespace per service, namespaced resources only, no quota or limit changes. CI checks the destinations against the namespace list."
+  sourceRepos:
+    - https://github.com/platform-boutique/platform-demo-helm.git
+  destinations:
+    - { name: in-cluster, namespace: stage-ad-service }
+    - { name: in-cluster, namespace: stage-cart-service }
+    - { name: in-cluster, namespace: stage-checkout-service }
+    - { name: in-cluster, namespace: stage-currency-service }
+    - { name: in-cluster, namespace: stage-email-service }
+    - { name: in-cluster, namespace: stage-frontend }
+    - { name: in-cluster, namespace: stage-inventory-service }
+    - { name: in-cluster, namespace: stage-order-service }
+    - { name: in-cluster, namespace: stage-payment-service }
+    - { name: in-cluster, namespace: stage-product-catalog-service }
+    - { name: in-cluster, namespace: stage-recommendation-service }
+    - { name: in-cluster, namespace: stage-review-service }
+    - { name: in-cluster, namespace: stage-shipping-service }
+    - { name: in-cluster, namespace: stage-user-service }
+    # A second cluster for the shop: register it in Argo CD, then add its namespaces with `name: <cluster>`.
+  clusterResourceWhitelist: []
+  # Network walls stay allowed only while the service charts still bring their own CiliumNetworkPolicy (INFRA-PLAN P4-02 moves them).
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }

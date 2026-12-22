@@ -1,10 +1,10 @@
 apiVersion: v1
 kind: Namespace
-metadata: { name: platform-demo, labels: { kubernetes.io/metadata.name: platform-demo } }
+metadata: { name: prod-frontend, labels: { kubernetes.io/metadata.name: prod-frontend } }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: good, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: good, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec:
   serviceAccountName: x
   automountServiceAccountToken: false
@@ -18,7 +18,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: no-requests, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: no-requests, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec:
   serviceAccountName: x
   automountServiceAccountToken: false
@@ -27,7 +27,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: no-mem-limit, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: no-mem-limit, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec:
   serviceAccountName: x
   automountServiceAccountToken: false
@@ -36,7 +36,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: writable-rootfs, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: writable-rootfs, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec:
   serviceAccountName: x
   automountServiceAccountToken: false
@@ -45,7 +45,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: no-probes, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: no-probes, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec:
   serviceAccountName: x
   automountServiceAccountToken: false
@@ -54,7 +54,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: job-pod-no-probes, namespace: platform-demo, labels: { app.kubernetes.io/name: x }, ownerReferences: [{ apiVersion: batch/v1, kind: Job, name: j, uid: u }] }
+metadata: { name: job-pod-no-probes, namespace: prod-frontend, labels: { app.kubernetes.io/name: x }, ownerReferences: [{ apiVersion: batch/v1, kind: Job, name: j, uid: u }] }
 spec:
   serviceAccountName: x
   automountServiceAccountToken: false
@@ -63,7 +63,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: default-sa, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: default-sa, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec:
   serviceAccountName: default
   automountServiceAccountToken: false
@@ -72,7 +72,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: token-mounted, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: token-mounted, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec:
   serviceAccountName: x
   automountServiceAccountToken: true
@@ -81,7 +81,7 @@ spec:
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: token-unset, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: token-unset, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec:
   serviceAccountName: x
   containers:

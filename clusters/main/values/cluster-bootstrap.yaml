@@ -3,15 +3,14 @@
 #
 # Tenants (INFRA-PLAN 5.3): prod, stage, dev (the shop environments) and platform. The tenant decides the node pool of the pods
 # (prod -> prod, stage and dev -> nonprod, platform -> platform; policies/ values `placement`).
-#   platform-demo, stage-platform-demo, dev-platform-demo   the shop, one namespace per environment (prod keeps the original name)
+#   <env>-<app>, <env>-kafka, <env>-waypoint               the shop (tenants dev, stage, prod)
 #   prod-gateway                                            the prod Istio gateway (tenant prod); the other gateway is in gateway-system
 #   everything else                                         tenant platform
 # kube-system and the other namespaces of Terraform/Cilium are not listed: they use host networking, privileged pods and hostPath.
-# The shop namespaces move to `<env>-<app>` with the rest of the tenancy work (INFRA-PLAN P3-06); the system namespaces of Karpenter
-# are added by its chart's task.
+# The system namespaces of Karpenter are added by its chart's task.
 namespaces:
   # created by Terraform, adopted here
-  - { name: argocd, podSecurity: baseline, tenant: platform }
+  - { name: argocd, podSecurity: baseline, profile: platform, tenant: platform }
   - { name: external-secrets, podSecurity: privileged, tenant: platform }   # Terraform labels it baseline; the webhook runs with hostNetwork, which baseline forbids
   # security layer
   - { name: kyverno, tenant: platform }              # admission controller with hostNetwork
@@ -21,19 +20,65 @@ namespaces:
   # platform layer
   - { name: gateway-system, podSecurity: baseline, tenant: platform }   # the gateway of everything but prod (platform pool)
   - { name: prod-gateway, podSecurity: baseline, tenant: prod }        # the prod gateway (prod pool: the tenant places it)
-  - { name: sso, podSecurity: baseline, tenant: platform }
-  - { name: backstage, podSecurity: baseline, tenant: platform }
+  - { name: sso, podSecurity: baseline, profile: platform, tenant: platform }
+  - { name: backstage, podSecurity: baseline, profile: platform, tenant: platform }
   - { name: strimzi-system, podSecurity: restricted, tenant: platform }   # Strimzi operator (chart from gitops/layers/platform)
-  # Kafka per environment (INFRA-PLAN I-11, chart strimzi-kafka). No `profile: workload` yet: the strict image rules would refuse the
-  # Strimzi images (rules per namespace type: I-09, P3-11). The tenant places the brokers on the environment's node pool.
-  - { name: dev-kafka, podSecurity: restricted, tenant: dev }
-  - { name: stage-kafka, podSecurity: restricted, tenant: stage }
-  - { name: prod-kafka, podSecurity: restricted, tenant: prod }
-  # workloads layer (the shop, one namespace per environment: envs/<env>/workloads.yaml). Every namespace named there must be listed here,
-  # and in policies (scopes.workload), external-secrets-config (allowedNamespaces, shop.environments) and the AppProjects: CI checks all of it.
-  - { name: platform-demo, podSecurity: restricted, profile: workload, tenant: prod }
-  - { name: stage-platform-demo, podSecurity: restricted, profile: workload, tenant: stage }
-  - { name: dev-platform-demo, podSecurity: restricted, profile: workload, tenant: dev }
+  # The shop (INFRA-PLAN MT-1): per environment one namespace per service (<env>-<app>), one for Kafka (<env>-kafka, chart strimzi-kafka)
+  # and one for the waypoint (<env>-waypoint, empty until the mesh rules arrive). `profile` is the namespace type: the Kyverno rule set,
+  # the quota and the mesh enrolment follow from it (policies/). The databases of the cluster (product-catalog-db, cart-redis) live in the
+  # namespace of the one service that uses them. The tenant places the pods on the environment's node pool.
+  # The policies read this list (which namespaces are policed is generated from it); CI checks it against envs/<env>/workloads.yaml,
+  # the AppProjects and the gateway routes.
+  - { name: dev-ad-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-cart-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-checkout-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-currency-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-email-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-frontend, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-inventory-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-order-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-payment-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-product-catalog-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-recommendation-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-review-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-shipping-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-user-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-kafka, podSecurity: restricted, profile: kafka, tenant: dev }
+  - { name: dev-waypoint, podSecurity: restricted, profile: waypoint, tenant: dev }
+
+  - { name: stage-ad-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-cart-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-checkout-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-currency-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-email-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-frontend, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-inventory-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-order-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-payment-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-product-catalog-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-recommendation-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-review-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-shipping-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-user-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-kafka, podSecurity: restricted, profile: kafka, tenant: stage }
+  - { name: stage-waypoint, podSecurity: restricted, profile: waypoint, tenant: stage }
+
+  - { name: prod-ad-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-cart-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-checkout-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-currency-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-email-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-frontend, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-inventory-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-order-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-payment-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-product-catalog-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-recommendation-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-review-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-shipping-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-user-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-kafka, podSecurity: restricted, profile: kafka, tenant: prod }
+  - { name: prod-waypoint, podSecurity: restricted, profile: waypoint, tenant: prod }
 
 # Priority classes per node pool (see cluster-bootstrap/values.yaml). The names are used by policies/ (values `placement`) and by the
 # charts of the components that Kyverno does not place (Kyverno itself, External Secrets, Reloader, metrics-server).

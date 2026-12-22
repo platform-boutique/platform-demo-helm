@@ -19,7 +19,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   refreshInterval: {{ $v.secrets.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: {{ $v.secrets.parameterStore }} }
+  secretStoreRef: { kind: ClusterSecretStore, name: {{ $v.secrets.parameterStore }}-{{ $v.environment }} }
   target:
     name: {{ $c.service }}-kafka-password
     creationPolicy: Owner
