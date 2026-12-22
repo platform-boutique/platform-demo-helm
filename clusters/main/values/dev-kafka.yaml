@@ -1,0 +1,3 @@
+# Kafka of the dev environment (namespace dev-kafka): one broker, nothing replicated. The chart defaults are the dev values.
+environment: dev
+placement: { pool: nonprod, priorityClass: nonprod-dev }

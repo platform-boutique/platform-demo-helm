@@ -1,0 +1,61 @@
+{{- /*
+Per client service: the password Secret (from Parameter Store, never in Git) and the KafkaUser that uses it, with the ACLs of its role.
+The User Operator also writes a Secret named like the user into <env>-kafka (password and JAAS line); nothing reads it.
+Producer: Write and Describe on the topic (not Strimzi's shortcut, which would add Create). Consumer: Read and Describe on the topic,
+Read on its own consumer group.
+*/ -}}
+{{- $v := .Values }}
+{{- range $c := $v.clients }}
+{{- $group := default $c.service $c.group }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $c.service }}-kafka-password
+  namespace: {{ include "sk.ns" $ }}
+  labels:
+    {{- include "sk.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  refreshInterval: {{ $v.secrets.refreshInterval }}
+  secretStoreRef: { kind: ClusterSecretStore, name: {{ $v.secrets.parameterStore }} }
+  target:
+    name: {{ $c.service }}-kafka-password
+    creationPolicy: Owner
+  data:
+    - secretKey: password
+      remoteRef:
+        key: {{ printf "%s/%s/kafka/%s/password" $v.secrets.ssmPrefix $v.environment $c.service }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: {{ $c.service }}
+  namespace: {{ include "sk.ns" $ }}
+  labels:
+    strimzi.io/cluster: {{ $v.clusterName }}
+    {{- include "sk.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  authentication:
+    type: scram-sha-512
+    password:
+      valueFrom:
+        secretKeyRef: { name: {{ $c.service }}-kafka-password, key: password }
+  authorization:
+    type: simple
+    acls:
+      - resource: { type: topic, name: {{ $v.topic.name }}, patternType: literal }
+        operations:
+          {{- if eq $c.access "producer" }}
+          [Write, Describe]
+          {{- else }}
+          [Read, Describe]
+          {{- end }}
+      {{- if eq $c.access "consumer" }}
+      - resource: { type: group, name: {{ $group }}, patternType: literal }
+        operations: [Read]
+      {{- end }}
+{{- end }}

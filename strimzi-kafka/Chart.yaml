@@ -1,0 +1,12 @@
+apiVersion: v2
+name: strimzi-kafka
+description: >-
+  One Strimzi Kafka cluster for one environment (KRaft, SCRAM-SHA-512 over TLS, ACLs): the Kafka and its node pool, the KafkaTopic
+  orders.placed, a KafkaUser per service, and the secrets the services need (credentials, copy of the cluster CA).
+type: application
+version: 0.1.0
+appVersion: "4.3.2"
+kubeVersion: ">=1.27.0-0"
+keywords: [platform-demo, messaging, strimzi]
+maintainers:
+  - name: mladenovskistefan111

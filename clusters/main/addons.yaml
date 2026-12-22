@@ -4,3 +4,7 @@
 - { app: platform-gateway, chart: platform-gateway, namespace: gateway-system }
 - { app: dex,              chart: dex,              namespace: sso }
 - { app: backstage,        chart: backstage,        namespace: backstage }
+# Kafka of each environment (INFRA-PLAN 5.7): one chart, three instances; the namespaces <env>-kafka are declared in cluster-bootstrap.
+- { app: dev-kafka,        chart: strimzi-kafka,    namespace: dev-kafka }
+- { app: stage-kafka,      chart: strimzi-kafka,    namespace: stage-kafka }
+- { app: prod-kafka,       chart: strimzi-kafka,    namespace: prod-kafka }

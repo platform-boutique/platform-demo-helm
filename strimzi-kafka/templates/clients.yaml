@@ -1,0 +1,104 @@
+{{- /*
+Per client service, in the service's own namespace (<env>-<service>, declared by the tenancy work, INFRA-PLAN P3-06):
+  kafka-credentials   KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD (Parameter Store, the same parameter as the KafkaUser's password)
+  kafka-ca            ca.crt, the PUBLIC certificate of the cluster CA, copied from <env>-kafka (KF-4). The service mounts it as
+                      KAFKA_SSL_CA_FILE. The copy is read through a SecretStore of the Kubernetes provider; the ServiceAccount it signs in
+                      with may read that one Secret of <env>-kafka and nothing else (Role with resourceNames), no other Secret of the
+                      namespace (the password Secrets of the users are in there).
+*/ -}}
+{{- $v := .Values }}
+{{- $kns := include "sk.ns" . }}
+{{- $caName := printf "%s-cluster-ca-cert" $v.clusterName }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $v.secrets.caReader }}
+  namespace: {{ $kns }}
+  labels:
+    {{- include "sk.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ $caName }}]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $v.secrets.caReader }}
+  namespace: {{ $kns }}
+  labels:
+    {{- include "sk.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $v.secrets.caReader }} }
+subjects:
+  {{- range $c := $v.clients }}
+  - { kind: ServiceAccount, name: {{ $v.secrets.caReader }}, namespace: {{ include "sk.clientNs" (dict "root" $ "client" $c) }} }
+  {{- end }}
+{{- range $c := $v.clients }}
+{{- $ns := include "sk.clientNs" (dict "root" $ "client" $c) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $v.secrets.caReader }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ $v.secrets.caSecret }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" $ | nindent 4 }}
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: {{ $kns }}
+      server:
+        caProvider: { type: ConfigMap, name: kube-root-ca.crt, key: ca.crt }
+      auth:
+        serviceAccount: { name: {{ $v.secrets.caReader }} }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $v.secrets.caSecret }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" $ | nindent 4 }}
+spec:
+  refreshInterval: {{ $v.secrets.refreshInterval }}
+  secretStoreRef: { kind: SecretStore, name: {{ $v.secrets.caSecret }} }
+  target:
+    name: {{ $v.secrets.caSecret }}
+    creationPolicy: Owner
+  data:
+    - secretKey: ca.crt
+      remoteRef: { key: {{ $caName }}, property: ca.crt }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $v.secrets.credentialsSecret }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" $ | nindent 4 }}
+spec:
+  refreshInterval: {{ $v.secrets.refreshInterval }}
+  secretStoreRef: { kind: ClusterSecretStore, name: {{ $v.secrets.parameterStore }} }
+  target:
+    name: {{ $v.secrets.credentialsSecret }}
+    creationPolicy: Owner
+    template:
+      data:
+        KAFKA_SASL_USERNAME: {{ $c.service | quote }}
+        KAFKA_SASL_PASSWORD: {{ `{{ .password }}` | quote }}
+  data:
+    - secretKey: password
+      remoteRef:
+        key: {{ printf "%s/%s/kafka/%s/password" $v.secrets.ssmPrefix $v.environment $c.service }}
+{{- end }}

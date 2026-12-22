@@ -1,0 +1,44 @@
+# Strimzi cluster operator (INFRA-PLAN KF-6): the controller behind the Kafka, KafkaNodePool, KafkaTopic and KafkaUser resources of the three
+# environments (chart strimzi-kafka, add-ons dev-kafka, stage-kafka, prod-kafka in clusters/main/addons.yaml). Chart pinned to an exact version
+# (1.4.0, app 1.4.0, released 2026-12-13; it knows Kafka 4.3.0 to 4.3.2 and 4.4.0). The chart is read from the project's Helm repository over
+# HTTPS (its index points to the release archives); the OCI copy at quay.io/strimzi-helm would need a repository entry in Argo CD.
+#
+# Wave 5 of the platform layer, before the add-ons (wave 10): the CRDs (chart `crds/`, large: server-side apply) must exist before the Kafka
+# resources are applied.
+#
+# Namespace strimzi-system (declared in cluster-bootstrap, tenant platform). Kyverno places its pods by the tenant label; the placement is
+# also stated here, with the same values as the policy (policies/values.yaml `placement`), like metrics-server: the operator must not depend
+# on a webhook that is down or that skips the namespace.
+#
+# The operator watches exactly the three Kafka namespaces: the chart creates its RoleBindings there, so they must exist (cluster-bootstrap).
+# No admission webhook, so the pod network is enough (no host network).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: strimzi-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: platform
+  source:
+    repoURL: https://strimzi.io/charts/
+    chart: strimzi-kafka-operator
+    targetRevision: 1.4.0
+    helm:
+      releaseName: strimzi-operator
+      valuesObject:
+        replicas: 1
+        watchNamespaces: [dev-kafka, stage-kafka, prod-kafka]
+        nodeSelector: { platform.demo/pool: platform }
+        tolerations:
+          - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+        priorityClassName: platform-high
+  destination: { name: in-cluster, namespace: strimzi-system }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry:
+      limit: 6
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

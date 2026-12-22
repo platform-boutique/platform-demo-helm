@@ -1,0 +1,92 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["environment", "clusterName", "version", "placement", "brokers", "replicationFactor", "minInsyncReplicas", "topic", "clients", "secrets"],
+  "additionalProperties": false,
+  "properties": {
+    "environment": { "enum": ["dev", "stage", "prod"] },
+    "clusterName": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "placement": {
+      "type": "object",
+      "required": ["pool", "priorityClass", "poolLabel", "taintKey"],
+      "additionalProperties": false,
+      "properties": {
+        "pool": { "enum": ["prod", "nonprod"] },
+        "priorityClass": { "type": "string", "minLength": 1 },
+        "poolLabel": { "type": "string", "minLength": 1 },
+        "taintKey": { "type": "string", "minLength": 1 }
+      }
+    },
+    "brokers": {
+      "type": "object",
+      "required": ["replicas", "storage", "zoneSpread", "jvmOptions", "resources"],
+      "additionalProperties": false,
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1, "maximum": 9 },
+        "storage": {
+          "type": "object",
+          "required": ["size", "deleteClaim"],
+          "additionalProperties": false,
+          "properties": {
+            "size": { "type": "string", "pattern": "^[0-9]+(Gi|Mi|Ti)$" },
+            "class": { "type": "string" },
+            "deleteClaim": { "type": "boolean" }
+          }
+        },
+        "zoneSpread": { "type": "boolean" },
+        "jvmOptions": {
+          "type": "object",
+          "required": ["xms", "xmx"],
+          "additionalProperties": false,
+          "properties": {
+            "xms": { "type": "string", "pattern": "^[0-9]+[mMgG]$" },
+            "xmx": { "type": "string", "pattern": "^[0-9]+[mMgG]$" }
+          }
+        },
+        "resources": { "type": "object" }
+      }
+    },
+    "replicationFactor": { "type": "integer", "minimum": 1, "maximum": 9 },
+    "minInsyncReplicas": { "type": "integer", "minimum": 1, "maximum": 9 },
+    "entityOperator": { "type": "object" },
+    "topic": {
+      "type": "object",
+      "required": ["name", "partitions", "retentionMs"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" },
+        "partitions": { "type": "integer", "minimum": 1 },
+        "retentionMs": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "clients": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["service", "access"],
+        "additionalProperties": false,
+        "properties": {
+          "service": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
+          "access": { "enum": ["producer", "consumer"] },
+          "group": { "type": "string", "description": "consumer group, default: the service name" },
+          "namespace": { "type": "string", "description": "default: <environment>-<service>" }
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "required": ["ssmPrefix", "parameterStore", "refreshInterval", "credentialsSecret", "caSecret", "caReader"],
+      "additionalProperties": false,
+      "properties": {
+        "ssmPrefix": { "type": "string", "pattern": "^/" },
+        "parameterStore": { "type": "string", "minLength": 1 },
+        "refreshInterval": { "type": "string" },
+        "credentialsSecret": { "type": "string", "minLength": 1 },
+        "caSecret": { "type": "string", "minLength": 1 },
+        "caReader": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

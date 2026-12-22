@@ -1,0 +1,13 @@
+# Kafka of the prod environment (namespace prod-kafka): 3 brokers, one per zone, every partition on 3 of them and a write needs 2 (KF-1).
+# Sizes are a start (INFRA-PLAN I-07: right-size after the load test).
+environment: prod
+placement: { pool: prod, priorityClass: prod-high }
+brokers:
+  replicas: 3
+  zoneSpread: true
+  jvmOptions: { xms: 512m, xmx: 512m }
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 1Gi }
+replicationFactor: 3
+minInsyncReplicas: 2

@@ -1,0 +1,72 @@
+# One Kafka cluster for one environment. The chart is installed once per environment as an add-on (clusters/main/addons.yaml:
+# dev-kafka, stage-kafka, prod-kafka) into the namespace <env>-kafka, values in clusters/main/values/<env>-kafka.yaml.
+# The defaults describe the smallest cluster (dev, stage); prod overrides the sizes. The operator is a separate Application
+# (gitops/layers/platform/application-strimzi-operator.yaml). INFRA-PLAN 5.7 (KF-1 .. KF-8).
+
+# dev | stage | prod. Names the environment's namespace (<env>-kafka), the Secret paths and the service namespaces (<env>-<service>).
+environment: dev
+
+# Name of the Kafka resource. The bootstrap address is <name>-kafka-bootstrap.<env>-kafka.svc:9093 and the cluster CA Secret is
+# <name>-cluster-ca-cert.
+clusterName: shop
+
+# Kafka version (the operator must know it: Strimzi 1.4.0 knows 4.3.0 to 4.3.2 and 4.4.0). Same as the local stack and the services' tests.
+version: 4.3.2
+
+# Node pool placement (INFRA-PLAN 5.2). Kyverno sets the same selector, toleration and priority class from the namespace's tenant label;
+# stating them here keeps the chart correct on its own. pool = prod | nonprod; priorityClass is one of cluster-bootstrap's classes.
+placement:
+  pool: nonprod
+  priorityClass: nonprod-dev
+  poolLabel: platform.demo/pool       # the one pool key (owner decision 2026-12-22); the Kyverno placement policy uses the same
+  taintKey: platform.demo/pool
+
+# One node pool, every node is broker and KRaft controller (3 brokers = 3 voters in prod, 1 in dev and stage).
+brokers:
+  replicas: 1
+  storage:
+    size: 5Gi                 # KF-5
+    class: ""                 # "" = the cluster's default StorageClass (gp3)
+    deleteClaim: false        # the volumes survive a deleted Kafka resource; destroy-prepare must remove them (I-21)
+  # One broker per zone: rack awareness (replicas of a partition go to different zones) and a strict topology spread. Needs 3 zones
+  # with a node each; with fewer a pod stays Pending (accepted, I-14).
+  zoneSpread: false
+  jvmOptions: { xms: 256m, xmx: 256m }
+  resources:
+    requests: { cpu: 100m, memory: 768Mi }
+    limits: { memory: 768Mi }
+
+# Replication of the internal topics and of the default for new topics; writes need minInsyncReplicas copies (KF-1).
+replicationFactor: 1
+minInsyncReplicas: 1
+
+entityOperator:
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 256Mi }
+
+# The topic the services use (KF-3, KF-8, I-08). Declared here only: automatic creation is off and no service may create topics.
+# No prefix: every environment has its own Kafka (KAFKA_TOPIC_PREFIX stays empty in the services).
+topic:
+  name: orders.placed
+  partitions: 6
+  retentionMs: 86400000       # 1 day (KF-5)
+
+# The services that talk to Kafka. One KafkaUser each (never shared), ACLs as below, namespace <env>-<service> (I-11) unless given.
+#   access     producer: Write and Describe on the topic.
+#              consumer: Read and Describe on the topic and Read on the group (default group = the service name, as in the services).
+# No Create right for anyone: a service cannot create topics (KF-3).
+clients:
+  - { service: checkout-service, access: producer }
+  - { service: order-service,    access: consumer }
+  - { service: email-service,    access: consumer }
+
+# Passwords (KF-2): one parameter per service and environment, /platform-demo/<env>/kafka/<service>/password (I-12), typed by a person
+# (docs/secrets.md). Read by External Secrets twice: in <env>-kafka for the KafkaUser and in the service's namespace for the pod.
+secrets:
+  ssmPrefix: /platform-demo
+  parameterStore: aws-parameter-store      # ClusterSecretStore (external-secrets-config)
+  refreshInterval: 1h
+  credentialsSecret: kafka-credentials     # in the service namespace: KAFKA_SASL_USERNAME, KAFKA_SASL_PASSWORD
+  caSecret: kafka-ca                       # in the service namespace: ca.crt (public certificate only, KF-4)
+  caReader: kafka-ca-reader                # ServiceAccount (service namespace) that reads the CA Secret of <env>-kafka
