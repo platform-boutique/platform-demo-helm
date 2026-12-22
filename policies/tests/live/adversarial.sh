@@ -4,10 +4,13 @@
 # (user, subresource) or the signature check. Run it after changing a policy:   policies/tests/live/adversarial.sh
 # Needs cluster-admin. Prints PASS/FAIL per case and exits 1 on any FAIL.
 set -u
-NS=${NS:-platform-demo}   # prod shop namespace; run it again with NS=stage-platform-demo / NS=dev-platform-demo
+ENV=${ENV:-prod}   # the environment under test; run it again with ENV=stage / ENV=dev
+NS=$ENV-checkout-service   # where most cases are tried
+case $ENV in prod) HOST=shop.platform-demo.click ;; *) HOST=$ENV.shop.platform-demo.click ;; esac
+FE_NS=$ENV-frontend; DB_NS=$ENV-product-catalog-service; CART_NS=$ENV-cart-service
 fails=0
 GOOD=$(kubectl -n "$NS" get deploy checkout-service -o jsonpath='{.spec.template.spec.containers[0].image}')
-DBIMG=$(kubectl -n "$NS" get sts product-catalog-db -o jsonpath='{.spec.template.spec.containers[0].image}')
+DBIMG=$(kubectl -n "$DB_NS" get sts product-catalog-db -o jsonpath='{.spec.template.spec.containers[0].image}')
 VERIFY=$(kubectl get ivpol pd-verify-images -o jsonpath='{.spec.validationActions[0]}' 2>/dev/null)
 
 chk() { # name expected(deny|allow) output [policy or phrase the denial must come from]
@@ -23,7 +26,7 @@ pod() { # name label serviceaccount image
 cat <<EOF
 apiVersion: v1
 kind: Pod
-metadata: { name: $1, namespace: $NS, labels: { app.kubernetes.io/name: $2 } }
+metadata: { name: $1, namespace: ${PNS:-$NS}, labels: { app.kubernetes.io/name: $2 } }
 spec:
   serviceAccountName: $3
   automountServiceAccountToken: false
@@ -45,15 +48,15 @@ chk "compliant pod with the right identity"                     allow "$(pod t1 
 chk "stolen label (frontend), default ServiceAccount"           deny  "$(pod t2 frontend default "$GOOD" | dry)" "pd-pod-identity"
 chk "stolen label (frontend), another workload's ServiceAccount" deny "$(pod t3 frontend checkout-service "$GOOD" | dry)" "pd-pod-identity"
 chk "unknown app name 'miner'"                                  deny  "$(pod t4 miner default "$GOOD" | dry)" "pd-pod-identity"
-FE=$(kubectl -n "$NS" get pod -l app.kubernetes.io/name=frontend -o name | head -1)
-chk "relabel a running frontend pod as checkout-service"        deny  "$(kubectl -n "$NS" label "$FE" app.kubernetes.io/name=checkout-service --overwrite --dry-run=server 2>&1)" "pd-pod-identity"
+FE=$(kubectl -n "$FE_NS" get pod -l app.kubernetes.io/name=frontend -o name | head -1)
+chk "relabel a running frontend pod as checkout-service"        deny  "$(kubectl -n "$FE_NS" label "$FE" app.kubernetes.io/name=checkout-service --overwrite --dry-run=server 2>&1)" "pd-pod-identity"
 
 echo "== image sources and signatures"
 chk "foreign registry"                                          deny  "$(pod t5 checkout-service checkout-service "evil.io/x/miner@$DIG" | dry)" "pd-image-source"
 chk "other Docker Hub repository"                               deny  "$(pod t6 checkout-service checkout-service "someone/else@$DIG" | dry)" "pd-image-source"
 chk "tag instead of digest"                                     deny  "$(pod t7 checkout-service checkout-service "busybox:1.37.0" | dry)" "pd-image-source"
 chk "our unsigned DB image under the wrong identity"            "$([ "$VERIFY" = Deny ] && echo deny || echo allow)" "$(pod t8 checkout-service checkout-service "$DBIMG" | dry)" "$([ "$VERIFY" = Deny ] && echo pd-verify-images)"
-chk "our unsigned DB image under its own identity (exception)"  allow "$(pod t9 product-catalog-db product-catalog-db "$DBIMG" | dry)"
+chk "our unsigned DB image under its own identity (exception)"  allow "$(PNS=$DB_NS pod t9 product-catalog-db product-catalog-db "$DBIMG" | dry)"
 [ "$VERIFY" = Deny ] || echo "NOTE  pd-verify-images is $VERIFY here: unsigned-image cases only warn (see policies/README.md, Docker Hub rate limit)"
 
 echo "== pod hardening"
@@ -78,7 +81,8 @@ spec:
 EOF
 }
 chk "HTTPRoute for a foreign host"                              deny  "$(route bank.example.com | dry)" "pd-restrict-route-hostnames"
-chk "HTTPRoute for our domain"                                  allow "$(route shop2.platform-demo.click | dry)"
+chk "HTTPRoute for the environment's own host"                  allow "$(route "$HOST" | dry)"
+chk "HTTPRoute for another host of our domain"                  deny  "$(route shop2.platform-demo.click | dry)" "pd-environment-hosts"
 kubectl -n "$NS" create role pd-test-cnp --verb='*' --resource=ciliumnetworkpolicies.cilium.io >/dev/null 2>&1
 kubectl -n "$NS" create rolebinding pd-test-cnp --role=pd-test-cnp --user=mallory >/dev/null 2>&1
 CNP="apiVersion: cilium.io/v2
@@ -89,6 +93,13 @@ sleep 2
 chk "non-admin user creates an allow-all CiliumNetworkPolicy"   deny  "$(kubectl --as=mallory --as-group=system:authenticated apply --dry-run=server -f - 2>&1 <<<"$CNP")" "pd-protect-network-policy"
 chk "cluster admin creates a CiliumNetworkPolicy"               allow "$(kubectl apply --dry-run=server -f - 2>&1 <<<"$CNP")"
 kubectl -n "$NS" delete rolebinding pd-test-cnp >/dev/null 2>&1; kubectl -n "$NS" delete role pd-test-cnp >/dev/null 2>&1
+
+echo "== mesh and secret stores"
+chk "pod opting out of the mesh"                                deny  "$(pod m1 checkout-service checkout-service "$GOOD" | sed 's/labels: { /labels: { istio.io\/dataplane-mode: none, /' | dry)" "pd-mesh-no-opt-out"
+chk "namespace leaving the mesh"                                deny  "$(kubectl label ns "$NS" istio.io/dataplane-mode- --dry-run=server 2>&1)" "pd-mesh-namespace"
+chk "permissive mutual TLS"                                     deny  "$(dry <<<"{\"apiVersion\":\"security.istio.io/v1\",\"kind\":\"PeerAuthentication\",\"metadata\":{\"name\":\"p\",\"namespace\":\"$NS\"},\"spec\":{\"mtls\":{\"mode\":\"PERMISSIVE\"}}}")" "pd-no-permissive-mtls"
+OTHER=$([ "$ENV" = prod ] && echo dev || echo prod)
+chk "ExternalSecret naming another tenant's store"              deny  "$(dry <<<"{\"apiVersion\":\"external-secrets.io/v1\",\"kind\":\"ExternalSecret\",\"metadata\":{\"name\":\"s\",\"namespace\":\"$NS\"},\"spec\":{\"secretStoreRef\":{\"kind\":\"ClusterSecretStore\",\"name\":\"aws-parameter-store-$OTHER\"},\"target\":{\"name\":\"s\"}}}")" "pd-secret-store"
 
 echo "== namespaces"
 chk "workload namespace without Pod Security 'restricted'"      deny  "$(kubectl apply --dry-run=server -f - 2>&1 <<<'{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"sneaky","labels":{"platform.demo/profile":"workload"}}}')" "pd-namespace-pod-security"
@@ -104,12 +115,12 @@ chk "priority class of the platform (system-cluster-critical)"  deny  "$(pod pl4
 
 echo "== break-glass (exec / attach / debug)"
 POD=cart-redis-0
-chk "kubectl exec without the annotation"                       deny  "$(kubectl -n "$NS" exec "$POD" -- true 2>&1)" "pd-no-exec-without-break-glass"
-kubectl -n "$NS" annotate pod "$POD" platform.demo/break-glass=true >/dev/null 2>&1
-chk "kubectl exec WITH platform.demo/break-glass=true"          allow "$(kubectl -n "$NS" exec "$POD" -- true 2>&1)"
-kubectl -n "$NS" annotate pod "$POD" platform.demo/break-glass- >/dev/null 2>&1
-chk "kubectl exec after the annotation is removed"              deny  "$(kubectl -n "$NS" exec "$POD" -- true 2>&1)" "pd-no-exec-without-break-glass"
-chk "kubectl debug (ephemeral container)"                       deny  "$(kubectl -n "$NS" debug "$POD" --image=busybox --target=cart-redis --profile=restricted 2>&1 | head -5)" "pd-no-exec-without-break-glass"
+chk "kubectl exec without the annotation"                       deny  "$(kubectl -n "$CART_NS" exec "$POD" -- true 2>&1)" "pd-no-exec-without-break-glass"
+kubectl -n "$CART_NS" annotate pod "$POD" platform.demo/break-glass=true >/dev/null 2>&1
+chk "kubectl exec WITH platform.demo/break-glass=true"          allow "$(kubectl -n "$CART_NS" exec "$POD" -- true 2>&1)"
+kubectl -n "$CART_NS" annotate pod "$POD" platform.demo/break-glass- >/dev/null 2>&1
+chk "kubectl exec after the annotation is removed"              deny  "$(kubectl -n "$CART_NS" exec "$POD" -- true 2>&1)" "pd-no-exec-without-break-glass"
+chk "kubectl debug (ephemeral container)"                       deny  "$(kubectl -n "$CART_NS" debug "$POD" --image=busybox --target=cart-redis --profile=restricted 2>&1 | head -5)" "pd-no-exec-without-break-glass"
 
 echo; [ "$fails" -eq 0 ] && echo "all cases passed" || echo "$fails case(s) FAILED"
 exit $((fails>0))

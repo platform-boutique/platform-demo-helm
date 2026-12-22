@@ -20,9 +20,9 @@ The service charts take it from there (INFRA-PLAN P4-01): `KAFKA_BROKERS=shop-ka
 `KAFKA_SECURITY_PROTOCOL=SASL_SSL`, `KAFKA_SASL_MECHANISM=SCRAM-SHA-512`, the two keys of `kafka-credentials` as environment, `ca.crt` of
 `kafka-ca` mounted and named in `KAFKA_SSL_CA_FILE`, `KAFKA_TOPIC_PREFIX` empty, `KAFKA_CONSUMER_GROUP` equal to the ACL group.
 
-To add a service: one entry in `clients` (`service`, `access`, optionally `group` and `namespace`), its namespace in
-`external-secrets-config` (`allowedNamespaces`) and in the AppProject `platform`, and three SecureStrings (docs/secrets.md). CI checks the
-two lists.
+To add a service: one entry in `clients` (`service`, `access`, optionally `group` and `namespace`), its namespaces
+(`<env>-<service>`) in the namespace list (`cluster-bootstrap`, tenant = environment) and in the AppProject `platform`, and three
+SecureStrings (docs/secrets.md). CI checks the two lists.
 
 Local check: `helm template dev-kafka strimzi-kafka -n dev-kafka -f clusters/main/values/dev-kafka.yaml`. The local stack
 (`local/compose.secure.yaml`) is the same setup without Kubernetes.

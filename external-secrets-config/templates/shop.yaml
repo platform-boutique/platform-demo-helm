@@ -2,7 +2,7 @@
 {{- range .Values.shop.environments }}
 ---
 # <namespace>/product-catalog-db-credentials: the shop database's name, user and password of ONE environment. The database (a StatefulSet
-# in the cluster, for now) and product-catalog-service of that environment read this Secret. Name and user are plain values; only the
+# in the cluster, for now) and product-catalog-service of that environment (both in <env>-product-catalog-service) read this Secret. Name and user are plain values; only the
 # password comes from Parameter Store, from the environment's own parameter ({{ $.Values.ssmPrefix }}/{{ .passwordPath }}).
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -16,7 +16,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   refreshInterval: {{ $.Values.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store }
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-{{ .name }} }
   target:
     name: {{ $.Values.shop.secretName }}
     creationPolicy: Owner

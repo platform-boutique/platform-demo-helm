@@ -62,6 +62,15 @@ reportsController:
         - apiGroups: [cilium.io]
           resources: [ciliumnetworkpolicies, ciliumclusterwidenetworkpolicies]
           verbs: [get, list, watch]
+        - apiGroups: [external-secrets.io]
+          resources: [externalsecrets, secretstores]
+          verbs: [get, list, watch]
+        - apiGroups: [security.istio.io]
+          resources: [peerauthentications]
+          verbs: [get, list, watch]
+        - apiGroups: [gateway.networking.k8s.io]
+          resources: [grpcroutes]
+          verbs: [get, list, watch]
 
 features:
   # PolicyExceptions are honoured only when created in the kyverno namespace (i.e. by whoever administers Kyverno),

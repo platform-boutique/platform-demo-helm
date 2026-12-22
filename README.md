@@ -15,7 +15,7 @@ service repos  --release tag-->  Docker Hub (signed image, digest)
 platform-demo-helm  (this repo, main)  <--- Argo CD polls --- app-of-apps layers (gitops/apps, gitops/layers)
    charts + envs/ + clusters/ + gitops/                          |
                                                                   v
-                       shop: one Application per (env, app) = dev-/stage-/prod-<app>  -> namespaces dev-/stage-/platform-demo
+                       shop: one Application per (env, app) = dev-/stage-/prod-<app>  -> one namespace each, <env>-<app>
                        platform: one Application per add-on of clusters/main/ -> platform namespaces (argocd, kyverno, sso ...)
 ```
 

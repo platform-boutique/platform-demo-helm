@@ -49,11 +49,11 @@ forwardedProto: https
 # One HTTPRoute per entry, in the namespace of the Service it points to, attached to the gateway named by `gateway` (default: other).
 # The route's namespace must belong to a tenant that gateway accepts. `enabled: false` drops the route (its Route 53 record can stay).
 routes:
-  # The shop, one route per environment, each in the environment's namespace (they must match envs/<env>/workloads.yaml). Prod has the
+  # The shop, one route per environment, each in the frontend's namespace of the environment (they must match envs/<env>/workloads.yaml). Prod has the
   # bare host and its own gateway; dev and stage are subdomains of it. The route name is the key, so give every environment its own.
-  shop:        { gateway: prod, namespace: platform-demo,       service: frontend, port: 80, host: shop }
-  shop-dev:    { namespace: dev-platform-demo,   service: frontend, port: 80, host: dev.shop }
-  shop-stage:  { namespace: stage-platform-demo, service: frontend, port: 80, host: stage.shop }
+  shop:        { gateway: prod, namespace: prod-frontend,  service: frontend, port: 80, host: shop }
+  shop-dev:    { namespace: dev-frontend,   service: frontend, port: 80, host: dev.shop }
+  shop-stage:  { namespace: stage-frontend, service: frontend, port: 80, host: stage.shop }
   grafana:   { namespace: monitoring,    service: grafana,       port: 3000, host: grafana, enabled: false }   # no Grafana until the observability stacks (P5)
   argocd:    { namespace: argocd,        service: argocd-server, port: 80,   host: argocd }
   backstage: { namespace: backstage,     service: backstage,     port: 80,   host: backstage }

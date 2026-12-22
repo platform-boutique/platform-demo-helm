@@ -10,5 +10,5 @@ results:
   - { policy: pd-no-loadbalancer-services, isValidatingPolicy: true, kind: Service, resources: [loadbalancer, gateway-loadbalancer, prod-gateway-loadbalancer], result: fail }
   - { policy: pd-restrict-route-hostnames, isValidatingPolicy: true, kind: HTTPRoute, resources: [ours, dev-host, stage-host], result: pass }
   - { policy: pd-restrict-route-hostnames, isValidatingPolicy: true, kind: HTTPRoute, resources: [foreign, suffix-trick, no-hostnames], result: fail }
-  - { policy: pd-namespace-pod-security, isValidatingPolicy: true, kind: Namespace, resources: [proper, monitoring, unrelated, platform-demo, dev-platform-demo, gateway-system], result: pass }
-  - { policy: pd-namespace-pod-security, isValidatingPolicy: true, kind: Namespace, resources: [sneaky, argocd, stage-platform-demo], result: fail }
+  - { policy: pd-namespace-pod-security, isValidatingPolicy: true, kind: Namespace, resources: [proper, monitoring, unrelated, prod-frontend, dev-frontend, gateway-system], result: pass }
+  - { policy: pd-namespace-pod-security, isValidatingPolicy: true, kind: Namespace, resources: [sneaky, argocd, stage-frontend], result: fail }

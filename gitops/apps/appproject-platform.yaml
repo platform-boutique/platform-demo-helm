@@ -19,9 +19,9 @@ spec:
     # HTTPRoutes and network policy live next to the services they belong to
     - { name: in-cluster, namespace: argocd }
     - { name: in-cluster, namespace: kube-system }       # metrics-server
-    - { name: in-cluster, namespace: platform-demo }     # routes to the shop's frontend, one per environment namespace
-    - { name: in-cluster, namespace: stage-platform-demo }
-    - { name: in-cluster, namespace: dev-platform-demo }
+    - { name: in-cluster, namespace: prod-frontend }     # routes to the shop's frontend, one per environment
+    - { name: in-cluster, namespace: stage-frontend }
+    - { name: in-cluster, namespace: dev-frontend }
     # Strimzi operator, and its RoleBindings in the namespaces it watches (the three Kafka namespaces)
     - { name: in-cluster, namespace: strimzi-system }
     - { name: in-cluster, namespace: dev-kafka }

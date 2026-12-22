@@ -1,15 +1,15 @@
 apiVersion: v1
 kind: Namespace
-metadata: { name: platform-demo, labels: { kubernetes.io/metadata.name: platform-demo } }
+metadata: { name: prod-frontend, labels: { kubernetes.io/metadata.name: prod-frontend } }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: bare, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: bare, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec: { containers: [{ name: c, image: i }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: token-and-seccomp-already-set, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+metadata: { name: token-and-seccomp-already-set, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   automountServiceAccountToken: true
   securityContext: { seccompProfile: { type: Localhost, localhostProfile: custom.json } }

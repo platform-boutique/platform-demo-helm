@@ -17,10 +17,12 @@ It also fails (with ::error:: lines) when
   - an environment has no envs/<env>/common.yaml (its sizing), or a listed chart directory does not exist, or an environment's app name differs from its chart directory name
     (the promotion workflows rely on  <app> == chart directory == envs/<env>/values/<app>.yaml);
   - a service image is not set as image.tag + image.digest (sha256:<64 hex>) in envs/<env>/values/<app>.yaml;
-  - two environments share a namespace, or two Argo CD Applications would get the same name;
-  - a shop namespace is missing from cluster-bootstrap, policies (scopes.workload), external-secrets-config (allowedNamespaces,
-    shop.environments), the AppProjects (workloads, platform, secrets) or the gateway routes, or carries different labels than
-    the other shop namespaces. A namespace missing from one of those lists would silently get no policy / no secret / no route;
+  - two Argo CD Applications would get the same name;
+  - an app of environment <env> is not in namespace <env>-<app> (the in-cluster stores: in the namespace of the service that uses them);
+  - an environment lacks its AppProject or ApplicationSet (project <env>, destinations: only declared namespaces of tenant <env>);
+  - a shop namespace is missing from cluster-bootstrap or from the AppProject `secrets`, has the wrong tenant, profile or Pod Security, the
+    policies are not given the namespace list (the policed namespaces are generated from it), or a gateway route for a frontend is missing;
+  - an ExternalSecret uses a store that is not its tenant's, or an environment reads a parameter outside <ssmPrefix>/<env>/;
   - Kafka (add-ons of the chart strimzi-kafka and the Strimzi operator Application) is not wired completely: a namespace it writes to
     is missing from allowedNamespaces of external-secrets-config or from the AppProject `platform`, the operator does not watch exactly
     the Kafka namespaces, or the brokers are placed on another node pool or priority class than the tenant of their namespace gets.
@@ -35,6 +37,9 @@ import yaml
 
 OWN_IMAGE_PREFIX = "mladenovskistefan/"
 UNSIGNED_OWN_IMAGES = {"product-catalog-db"}  # hand-built, no promotion of its own (see .github/workflows/ci.yaml)
+# The in-cluster stores have no namespace of their own (INFRA-PLAN MT-1): they run next to the one service that uses them.
+STORE_OWNERS = {"product-catalog-db": "product-catalog-service", "cart-redis": "cart-service"}
+NAMESPACE_PROFILES = {"workload", "kafka", "waypoint"}  # the namespace types of the shop
 
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
@@ -101,6 +106,9 @@ for env_dir in sorted(glob.glob("envs/*/")):
         app, chart, namespace = entry["app"], entry["chart"], entry["namespace"]
         env_namespaces.setdefault(env, {}).setdefault(namespace, []).append(app)
         shop_names.add(f"{env}-{app}")
+        expected = f"{env}-{STORE_OWNERS.get(app, app)}"
+        if namespace != expected:
+            error(f"{path}: app '{app}' must run in namespace '{expected}', not '{namespace}'")
         if app != chart:
             error(f"{path}: app '{app}' must equal its chart directory '{chart}' (envs/{env}/values/{app}.yaml is found by that name)")
         if not os.path.isfile(f"{chart}/Chart.yaml"):
@@ -119,20 +127,13 @@ for env_dir in sorted(glob.glob("envs/*/")):
             if not re.fullmatch(r"sha256:[0-9a-f]{64}", str(image.get("digest", ""))):
                 error(f"{value_file}: image.digest must be sha256:<64 hex digits>")
 
-# Environments must not share a namespace: that would break the isolation between them.
-seen = {}
-for env, namespaces in env_namespaces.items():
-    for ns in namespaces:
-        if ns in seen and seen[ns] != env:
-            error(f"namespace '{ns}' is used by environments '{seen[ns]}' and '{env}'")
-        seen.setdefault(ns, env)
-
 # ─── the platform: clusters/<cluster>/addons.yaml (+ the single-chart layer Applications) ────────────────────────────
 platform_names = set()
 STATIC = (("cluster-bootstrap", "cluster-bootstrap", "kube-system"),
           ("platform-network-policies", "platform-network-policies", "argocd"),
           ("istiod", "istiod", "istio-system"),
-          ("karpenter-nodes", "karpenter-nodes", "karpenter"))
+          ("karpenter-nodes", "karpenter-nodes", "karpenter"),
+          ("external-secrets-config", "external-secrets-config", "external-secrets"))
 for cluster_dir in sorted(glob.glob("clusters/*/")):
     cluster = os.path.basename(cluster_dir.rstrip("/"))
     path = os.path.join(cluster_dir, "addons.yaml")
@@ -168,23 +169,47 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
     for ns in shop_ns:
         if ns not in declared:
             error(f"namespace '{ns}' is not declared in {boot}")
-    # identical except the tenant, which must be the environment the namespace belongs to
-    labels = {tuple(sorted((k, str(v)) for k, v in declared[ns].items() if k not in ("name", "tenant"))) for ns in shop_ns if ns in declared}
-    if len(labels) > 1:
-        error(f"the shop namespaces do not carry the same labels in {boot}: {sorted(labels)}")
     for env, namespaces in env_namespaces.items():
         for ns in namespaces:
-            if ns in declared and declared[ns].get("tenant") != env:
-                error(f"{boot}: shop namespace '{ns}' belongs to environment {env} and must have tenant: {env}")
-    for ns in shop_ns:
-        n = declared.get(ns, {})
-        if n and (n.get("podSecurity") != "restricted" or n.get("profile") != "workload"):
-            error(f"{boot}: shop namespace '{ns}' must be podSecurity restricted and profile workload")
+            n = declared.get(ns)
+            if n and (n.get("tenant") != env or n.get("profile") != "workload" or n.get("podSecurity") != "restricted"):
+                error(f"{boot}: shop namespace '{ns}' must have tenant {env}, profile workload and podSecurity restricted")
+        if declared.get(f"{env}-waypoint", {}).get("profile") != "waypoint":
+            error(f"{boot}: namespace '{env}-waypoint' (profile waypoint) is missing")
+    # the tenant is what the policies and the secret stores trust: a namespace of an environment has its prefix, and only those have a type
+    for name, n in declared.items():
+        tenant = n.get("tenant")
+        if tenant in env_namespaces and not name.startswith(f"{tenant}-"):
+            error(f"{boot}: namespace '{name}' of tenant {tenant} must be named {tenant}-...")
+        if tenant not in env_namespaces and n.get("profile") in NAMESPACE_PROFILES:
+            error(f"{boot}: namespace '{name}' has profile {n['profile']} but not the tenant of an environment")
+
+    # every environment has its own AppProject and ApplicationSet, and the project can only reach namespaces of its tenant
+    for env, namespaces in env_namespaces.items():
+        project_file, appset_file = f"gitops/apps/appproject-{env}.yaml", f"gitops/layers/workloads/applicationset-{env}.yaml"
+        if not (os.path.exists(project_file) and os.path.exists(appset_file)):
+            error(f"environment '{env}' needs {project_file} and {appset_file}")
+            continue
+        spec = load(project_file)["spec"]
+        listed = {d["namespace"] for d in spec["destinations"] if d.get("name") == "in-cluster"}
+        for ns in sorted(set(namespaces) - listed):
+            error(f"{project_file}: destination namespace '{ns}' is missing")
+        for ns in sorted(d["namespace"] for d in spec["destinations"]):
+            if declared.get(ns, {}).get("tenant") != env or declared[ns].get("profile") != "workload":
+                error(f"{project_file}: destination namespace '{ns}' is not a declared service namespace of tenant {env}")
+        forbidden = {r["kind"] for r in spec.get("namespaceResourceBlacklist", [])}
+        if spec.get("clusterResourceWhitelist") != [] or not {"ResourceQuota", "LimitRange"} <= forbidden:
+            error(f"{project_file}: an environment may create no cluster-wide objects, quotas or limit ranges")
+        appset = load(appset_file)["spec"]
+        files = [f["path"] for g in appset["generators"] for f in g["git"]["files"]]
+        template = appset["template"]
+        if files != [f"envs/{env}/workloads.yaml"] or template["spec"]["project"] != env or not template["metadata"]["name"].startswith(f"{env}-"):
+            error(f"{appset_file}: must generate {env}-<app> Applications from envs/{env}/workloads.yaml in project {env}")
 
     policies = chart_values("policies", cluster)
-    for ns in shop_ns:
-        if ns not in policies.get("scopes", {}).get("workload", []):
-            error(f"namespace '{ns}' is missing from scopes.workload of the policies (policies/values.yaml): it would get no policy")
+    application = load("gitops/layers/security/application-policies.yaml")
+    if f"../{boot}" not in application["spec"]["source"]["helm"]["valueFiles"]:
+        error(f"gitops/layers/security/application-policies.yaml does not give the policies the namespace list ({boot}): no namespace would be policed")
 
     # placement: the tenant of every namespace is known to the policies, and every priority class they set is created by cluster-bootstrap
     tenants = policies.get("placement", {}).get("tenants", {})
@@ -198,17 +223,40 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
                 error(f"placement.tenants.{tenant}.{key} '{cfg[key]}' (policies/values.yaml) is not in priorityClasses of {boot}")
 
     esc = chart_values("external-secrets-config", cluster)
-    for ns in shop_ns:
-        if ns not in esc.get("allowedNamespaces", []):
-            error(f"namespace '{ns}' is missing from allowedNamespaces of external-secrets-config (the ClusterSecretStores would refuse it)")
+    for env in env_namespaces:
+        if env not in esc.get("environments", []):
+            error(f"environments of external-secrets-config lacks '{env}' (no secret store for it)")
     if esc.get("shop", {}).get("enabled"):
         covered = [e["namespace"] for e in esc["shop"].get("environments", [])]
-        paths = [e["passwordPath"] for e in esc["shop"].get("environments", [])]
-        for ns in shop_ns:
-            if ns not in covered:
-                error(f"namespace '{ns}' has no entry in shop.environments of external-secrets-config (no database credentials)")
-        if len(set(paths)) != len(paths):
-            error("two shop environments read the same Parameter Store entry (shop.environments[].passwordPath): credentials must be per environment")
+        for env, namespaces in env_namespaces.items():
+            for ns, apps in namespaces.items():
+                if "product-catalog-db" in apps and ns not in covered:
+                    error(f"namespace '{ns}' has no entry in shop.environments of external-secrets-config (no database credentials)")
+
+    # every ExternalSecret of the rendered charts: only the tenant's store, and an environment reads only its own parameters
+    stores = policies.get("secretStores", {})
+    prefix = esc.get("ssmPrefix")
+    for rendered_file in sorted(glob.glob(os.path.join(out, "env-*.yaml")) + glob.glob(os.path.join(out, f"cluster-{cluster}-*.yaml"))):
+        for d in yaml.safe_load_all(open(rendered_file)):
+            if not d or d.get("kind") != "ExternalSecret":
+                continue
+            ref = d["spec"].get("secretStoreRef", {})
+            if ref.get("kind") != "ClusterSecretStore":
+                continue
+            ns = d["metadata"].get("namespace")
+            what = f"{os.path.basename(rendered_file)}: ExternalSecret {ns}/{d['metadata']['name']}"
+            tenant = declared.get(ns, {}).get("tenant")
+            if ref["name"] not in stores.get(tenant, []):
+                error(f"{what} uses the store '{ref['name']}', not one of tenant '{tenant}' (secretStores of the policies)")
+            if tenant == "platform" and ns not in esc.get("platformNamespaces", []):
+                error(f"{what}: '{ns}' is missing from platformNamespaces of external-secrets-config (the store would refuse it)")
+            keys = [e["remoteRef"]["key"] for e in d["spec"].get("data", [])]
+            if tenant in env_namespaces:
+                # Parameter Store paths start with "/", Secrets Manager names do not
+                own = f"{prefix}/{tenant}/" if ref["name"].startswith("aws-parameter-store") else f"{prefix.lstrip('/')}/{tenant}/"
+                for key in keys:
+                    if not key.startswith(own):
+                        error(f"{what} reads '{key}': environment {tenant} may read only {own}")
 
     gateway = chart_values("platform-gateway", cluster)
     routes = {k: r for k, r in gateway.get("routes", {}).items() if r.get("enabled", True)}
@@ -281,15 +329,12 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
     if not kafka_addons or not os.path.exists(boot):
         continue
     declared = {n["name"]: n for n in (load(boot) or {}).get("namespaces", [])}
-    esc_allowed = set(chart_values("external-secrets-config", cluster).get("allowedNamespaces", []))
     platform_dest = {d["namespace"] for d in load("gitops/apps/appproject-platform.yaml")["spec"].get("destinations", [])}
     tenants = chart_values("policies", cluster).get("placement", {}).get("tenants", {})
 
     def known(ns, where):
         if ns not in declared and where == "cluster-bootstrap":
             error(f"Kafka namespace '{ns}' is not declared in {boot}")
-        if where == "secrets" and ns not in esc_allowed:
-            error(f"namespace '{ns}' (written by {KAFKA_CHART}) is missing from allowedNamespaces of external-secrets-config: the ClusterSecretStore would refuse its ExternalSecrets")
         if where == "project" and ns not in platform_dest:
             error(f"gitops/apps/appproject-platform.yaml: destination namespace '{ns}' is missing ({KAFKA_CHART} writes there)")
 
@@ -300,10 +345,10 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
             continue  # the render failed: already an error
         docs = [d for d in yaml.safe_load_all(open(rendered_file)) if d]
         for ns in sorted({d["metadata"]["namespace"] for d in docs if d.get("metadata", {}).get("namespace")} | {kns}):
-            if ns == kns:
-                known(ns, "cluster-bootstrap")
-            known(ns, "secrets")
+            known(ns, "cluster-bootstrap")
             known(ns, "project")
+        if declared.get(kns, {}).get("profile") != "kafka":
+            error(f"{boot}: Kafka namespace '{kns}' must have profile kafka")
         tenant = declared.get(kns, {}).get("tenant")
         if tenant not in tenants:
             error(f"{boot}: Kafka namespace '{kns}' needs a tenant that policies/values.yaml `placement.tenants` knows (has '{tenant}')")
@@ -335,10 +380,10 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
             error(f"gitops/apps/appproject-platform.yaml: sourceRepos does not list {src['repoURL']} (the Strimzi operator chart)")
 
 # AppProject destinations (cluster `in-cluster` unless an entry names another one, which the projects must then list explicitly).
-for project, needs in (("workloads", "every shop namespace"), ("platform", "the namespaces of the shop routes"), ("secrets", "the shop credentials")):
+for project, needs, apps_of in (("platform", "the shop routes", "frontend"), ("secrets", "the shop credentials", "product-catalog-db")):
     spec = load(f"gitops/apps/appproject-{project}.yaml")["spec"]
     listed = {d["namespace"] for d in spec.get("destinations", []) if d.get("name") in ("in-cluster", None)}
-    for ns in shop_ns:
+    for ns in sorted(ns for namespaces in env_namespaces.values() for ns, apps in namespaces.items() if apps_of in apps):
         if ns not in listed:
             error(f"gitops/apps/appproject-{project}.yaml: destination namespace '{ns}' is missing ({needs})")
 

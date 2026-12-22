@@ -47,7 +47,7 @@ def test():
             problems.append(f"{f} overrides verifyImages.signers: the CI gate reads policies/values.yaml only")
 
     out = subprocess.run(["helm", "template", "policies", "policies", "-s", "templates/verify-images.yaml"] +
-                         [x for f in glob.glob(CLUSTER_VALUES) for x in ("-f", f)],
+                         [x for f in glob.glob("clusters/*/values/cluster-bootstrap.yaml") + glob.glob(CLUSTER_VALUES) for x in ("-f", f)],
                          check=True, capture_output=True, text=True).stdout
     policy = next(d for d in yaml.safe_load_all(out) if d and d["kind"] == "ImageValidatingPolicy")
     ids = policy["spec"]["attestors"][0]["cosign"]["keyless"]["identities"]

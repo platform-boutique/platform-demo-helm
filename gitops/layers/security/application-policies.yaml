@@ -19,7 +19,9 @@ spec:
     path: policies
     helm:
       releaseName: policies
+      # The namespace list is a value file too: the policed namespaces are generated from it (an unlisted namespace gets no policy).
       valueFiles:
+        - ../clusters/main/values/cluster-bootstrap.yaml
         - ../clusters/main/values/policies.yaml
   destination: { name: in-cluster, namespace: kyverno }
   syncPolicy:

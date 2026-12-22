@@ -1,15 +1,15 @@
 # Environments: dev, stage, prod on one cluster
 
-The shop runs three times on the one cluster, each copy in its own namespace. Everything that is not the shop (Argo CD, Kyverno, Dex, Backstage,
+The shop runs three times on the one cluster, each service of each copy in its own namespace `<env>-<app>`. Everything that is not the shop (Argo CD, Kyverno, Dex, Backstage,
 the Gateway, External Secrets, ...) exists once, in namespaces without a prefix, and is described under `clusters/main/`.
 
 | | prod | stage | dev |
 |---|---|---|---|
 | Directory | `envs/prod/` | `envs/stage/` | `envs/dev/` |
-| Namespace | `platform-demo` (the original name) | `stage-platform-demo` | `dev-platform-demo` |
+| Namespaces (tenant) | `prod-<app>`, `prod-kafka`, `prod-waypoint` (`prod`) | `stage-...` (`stage`) | `dev-...` (`dev`) |
 | Argo CD Applications | `prod-<app>` | `stage-<app>` | `dev-<app>` |
 | Host | `shop.platform-demo.click` | `stage.shop.platform-demo.click` | `dev.shop.platform-demo.click` |
-| Database password (SSM) | `/platform-demo/product-catalog-db/postgres-password` | `/platform-demo/stage/product-catalog-db/postgres-password` | `/platform-demo/dev/product-catalog-db/postgres-password` |
+| Database password (SSM) | `/platform-demo/prod/product-catalog-db/postgres-password` | `/platform-demo/stage/product-catalog-db/postgres-password` | `/platform-demo/dev/product-catalog-db/postgres-password` |
 | Size | one replica per service, no HPA/PDB (`envs/prod/common.yaml`, written out explicitly) | one replica (`envs/stage/common.yaml`) | one replica (`envs/dev/common.yaml`) |
 
 ```
@@ -44,41 +44,46 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
 
 ## Isolation
 
-- **Network:** Kyverno generates a default-deny `CiliumNetworkPolicy` into every namespace labelled `platform.demo/profile: workload`, i.e. into
-  each of the three. The allow rules each chart brings select pods of their own namespace only (`app.kubernetes.io/name` in the policy's
-  namespace) plus the Gateway (`fromEntities: [ingress]`), and require SPIFFE mutual authentication. Nothing allows a pod of one environment
-  to reach another one. The service names in the charts are short (`cart-service:7070`), so they resolve inside the pod's own namespace.
-- **Policy:** `scopes.workload` in `policies/values.yaml` lists the three namespaces; the namespaces carry identical labels (Pod Security
-  `restricted`, profile `workload`, tenant `prod`, `stage` or `dev`).
-- **Secrets:** one ExternalSecret per namespace, each reading its own Parameter Store entry (`shop.environments` in `external-secrets-config/values.yaml`).
-- **Argo CD:** the `workloads` project lists the three namespaces as destinations; the `platform` project may create the HTTPRoutes in them; `secrets` the ExternalSecrets.
-- **Shared on purpose:** the node pool, the Gateway, the Kyverno cluster policies, the namespace quota (each namespace gets its own).
+- **Network:** Kyverno generates a default-deny `CiliumNetworkPolicy` into every service namespace (`platform.demo/profile: workload`). The
+  allow rules each chart brings select pods of their own namespace only. With one namespace per service **they admit no calls between
+  services, and the short service names (`cart-service:7070`) no longer resolve**: the static walls and the per-environment addresses
+  (INFRA-PLAN 5.4.1, P4) are still to be written. `product-catalog-db` and `cart-redis` are in the namespace of the service that uses them.
+- **Policy:** the policed namespaces are generated from the namespace list (`cluster-bootstrap`); its `profile` is the namespace type
+  (`workload`, `kafka`, `waypoint`) and decides the rule set and the quota.
+- **Mesh:** every one of these namespaces is in Istio ambient, with no opt-out; waypoints and access rules are still to come (P4).
+- **Secrets:** each environment has its own stores and IAM role (see [Secrets](secrets.md#one-store-per-tenant)).
+- **Argo CD:** AppProject and ApplicationSet per environment; a project lists only its environment's service namespaces and may create no
+  cluster-wide objects, quotas or limit ranges. The `platform` project may create the HTTPRoutes in `<env>-frontend`, `secrets` the
+  ExternalSecrets in `<env>-product-catalog-service`.
+- **Shared on purpose:** the node pools (dev and stage), the Gateway, the Kyverno cluster policies.
   `envs/common.yaml` is one file for all three environments (a change there reaches prod as well), which is why it holds nothing that may differ; sizing is per environment, so a production HA change touches `envs/prod/common.yaml` only.
 
 ## Add an app to the shop
 
 1. Chart at the repository root (`<app>/`, thin over `platform-common`). Its name is the app name.
-2. One line `{ app: <app>, chart: <app>, namespace: <env namespace> }` in `envs/<env>/workloads.yaml` of each environment that runs it.
+2. One line `{ app: <app>, chart: <app>, namespace: <env>-<app> }` in `envs/<env>/workloads.yaml` of each environment that runs it.
 3. `envs/<env>/values/<app>.yaml` with `image.tag` and `image.digest` (signed image) for each of those environments.
    Then add the app to the `app` options of `.github/workflows/promote.yaml` (after `all`) and `rollback.yaml`, alphabetically: the dropdowns of the browser workflows. `check-dispatch-apps.py` fails the pull request with the exact line to paste.
 4. `policies/values.yaml`: the name in `identity.workloads`, and a new image repository in `images.workload.repositories`. The Kyverno check in CI fails otherwise.
-5. The catalog entry in the app's own repository (`argocd/app-name: <env>-<app>`, see the portal documentation).
+5. The namespaces `<env>-<app>` in `clusters/main/values/cluster-bootstrap.yaml` and in the destinations of `gitops/apps/appproject-<env>.yaml`
+   (the 14 services of the shop are already there).
+6. The catalog entry in the app's own repository (`argocd/app-name: <env>-<app>`, see the portal documentation).
 
-The namespaces already exist; nothing else is needed. A platform add-on is one line in `clusters/main/addons.yaml` and, if it has a namespace of its own, one
+A platform add-on is one line in `clusters/main/addons.yaml` and, if it has a namespace of its own, one
 entry in `clusters/main/values/cluster-bootstrap.yaml`.
 
 ## Add an environment (say `qa`)
 
-1. `envs/qa/workloads.yaml` (copy of another environment, namespace `qa-platform-demo`), `envs/qa/common.yaml` (sizing) and `envs/qa/values/` (copy; set the digests you want).
-2. The namespace in `clusters/main/values/cluster-bootstrap.yaml` with the same labels as the other shop namespaces.
-3. `policies/values.yaml`: the namespace in `scopes.workload`.
-4. `external-secrets-config/values.yaml`: the namespace in `allowedNamespaces` and an entry in `shop.environments` with its own `passwordPath`
+1. `envs/qa/workloads.yaml` (copy of another environment, namespaces `qa-<app>`), `envs/qa/common.yaml` (sizing) and `envs/qa/values/` (copy; set the digests you want).
+2. The namespaces (`qa-<app>`, `qa-kafka`, `qa-waypoint`, tenant `qa`) in `clusters/main/values/cluster-bootstrap.yaml`.
+3. `policies/values.yaml`: `placement.tenants.qa` and `secretStores.qa`.
+4. `external-secrets-config/values.yaml`: `qa` in `environments` and an entry in `shop.environments` with its own `passwordPath`
    (`qa/product-catalog-db/postgres-password`); create that SecureString by hand (`docs/secrets.md`).
-5. `gitops/apps/appproject-{workloads,platform,secrets}.yaml`: the namespace as a destination.
-6. `platform-gateway/values.yaml`: a route (`shop-qa`, host `qa.shop`) in the new namespace.
-7. Terraform (infra repository): the DNS name `qa.shop` and a certificate name for it (the wildcard `*.shop.platform-demo.click` covers all of them).
+5. `gitops/apps/appproject-qa.yaml` and `gitops/layers/workloads/applicationset-qa.yaml`; destinations in `appproject-{platform,secrets}.yaml`.
+6. `platform-gateway/values.yaml`: a route (`shop-qa`, host `qa.shop`) in `qa-frontend`.
+7. Terraform (infra repository): the environment's secret role, database and cache, the DNS name `qa.shop` and a certificate name for it (the wildcard `*.shop.platform-demo.click` covers all of them).
 
-`.github/scripts/render-envs.py` checks 2, 3, 4, 5 and 6 and the uniqueness of namespaces, hosts, parameter paths and Application names, so the
+`.github/scripts/render-envs.py` checks steps 2 to 6 and the uniqueness of hosts, parameter paths and Application names, so the
 pull request fails instead of the first sync. Step 7 and the SecureString cannot be checked from this repository.
 
 ## Terraform's part (not in this repository)

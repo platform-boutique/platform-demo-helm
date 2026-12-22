@@ -1,0 +1,48 @@
+{{- /*
+The mesh (INFRA-PLAN 5.3.2, 5.5; I-24): every namespace of an environment is in Istio ambient with no opt-out, and nothing switches mutual
+TLS off. There is no exception for Kafka (I-24 allows one later only if the dev test fails).
+*/ -}}
+{{- include "pd.vpol" (dict "root" . "name" "mesh-namespace" "scopes" (list "env") "clusterWide" true
+  "title" "Namespaces of an environment are in the ambient mesh"
+  "description" "Service, Kafka and waypoint namespaces must carry istio.io/dataplane-mode=ambient; the label cannot be removed or changed."
+  "rules" `- apiGroups: [""]
+  apiVersions: ["v1"]
+  operations: ["CREATE", "UPDATE"]
+  resources: ["namespaces"]`
+  "variables" (printf `- name: names
+  expression: '%s'
+- name: isEnv
+  expression: >-
+    object.metadata.name in variables.names ||
+    (has(object.metadata.labels) && 'platform.demo/profile' in object.metadata.labels &&
+     object.metadata.labels['platform.demo/profile'] in ['workload', 'kafka', 'waypoint'])` (include "pd.scope" (list . "env")))
+  "validations" `- expression: >-
+    !variables.isEnv || (has(object.metadata.labels) && 'istio.io/dataplane-mode' in object.metadata.labels &&
+    object.metadata.labels['istio.io/dataplane-mode'] == 'ambient')
+  messageExpression: >-
+    'namespace ' + object.metadata.name + ' must be in the mesh (label istio.io/dataplane-mode=ambient)'`) }}
+
+{{- /* Not the waypoint namespaces: Istio labels the waypoint proxies themselves dataplane-mode=none, and only that image runs there. */ -}}
+{{- include "pd.vpol" (dict "root" . "name" "mesh-no-opt-out" "scopes" (list "workload" "kafka")
+  "title" "Pods do not opt out of the mesh"
+  "description" "A pod label istio.io/dataplane-mode other than ambient would take the pod out of the mesh: its traffic would be neither encrypted nor subject to the access rules."
+  "rules" (include "pd.podRules" .)
+  "validations" `- expression: >-
+    !has(object.metadata.labels) || !('istio.io/dataplane-mode' in object.metadata.labels) ||
+    object.metadata.labels['istio.io/dataplane-mode'] == 'ambient'
+  message: pods must not opt out of the mesh (label istio.io/dataplane-mode)`) }}
+
+{{- include "pd.vpol" (dict "root" . "name" "no-permissive-mtls" "scopes" (list "env") "clusterWide" true
+  "title" "Mutual TLS is never permissive or off"
+  "description" "A PeerAuthentication may not set mode PERMISSIVE or DISABLE, neither for a workload nor for one port."
+  "rules" `- apiGroups: ["security.istio.io"]
+  apiVersions: ["*"]
+  operations: ["CREATE", "UPDATE"]
+  resources: ["peerauthentications"]`
+  "validations" `- expression: >-
+    !has(object.spec) || !has(object.spec.mtls) || !has(object.spec.mtls.mode) || !(object.spec.mtls.mode in ['PERMISSIVE', 'DISABLE'])
+  message: mutual TLS mode PERMISSIVE and DISABLE are not allowed
+- expression: >-
+    !has(object.spec) || !has(object.spec.portLevelMtls) || object.spec.portLevelMtls.all(p,
+      !has(object.spec.portLevelMtls[p].mode) || !(object.spec.portLevelMtls[p].mode in ['PERMISSIVE', 'DISABLE']))
+  message: mutual TLS mode PERMISSIVE and DISABLE are not allowed, not for a single port either`) }}

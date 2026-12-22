@@ -1,14 +1,14 @@
 apiVersion: v1
 kind: Namespace
-metadata: { name: platform-demo, labels: { kubernetes.io/metadata.name: platform-demo } }
+metadata: { name: prod-frontend, labels: { kubernetes.io/metadata.name: prod-frontend } }
 ---
 apiVersion: v1
 kind: Namespace
-metadata: { name: dev-platform-demo, labels: { kubernetes.io/metadata.name: dev-platform-demo } }
+metadata: { name: dev-frontend, labels: { kubernetes.io/metadata.name: dev-frontend } }
 ---
 apiVersion: v1
 kind: Namespace
-metadata: { name: stage-platform-demo, labels: { kubernetes.io/metadata.name: stage-platform-demo } }
+metadata: { name: stage-frontend, labels: { kubernetes.io/metadata.name: stage-frontend } }
 ---
 apiVersion: v1
 kind: Namespace
@@ -16,42 +16,42 @@ metadata: { name: monitoring, labels: { kubernetes.io/metadata.name: monitoring 
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: ours-digest, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: ours-digest, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "mladenovskistefan/frontend@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: redis-digest, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: redis-digest, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "redis@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: busybox-tag-and-digest, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: busybox-tag-and-digest, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "busybox:1.37.0@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: foreign-registry, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: foreign-registry, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "evil.io/miner@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: other-dockerhub-repo, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: other-dockerhub-repo, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "someone/else@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: tag-only, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: tag-only, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "mladenovskistefan/frontend:1.0.0" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: latest, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: latest, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "mladenovskistefan/frontend:latest" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: untagged, namespace: platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: untagged, namespace: prod-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "redis" }] }
 ---
 apiVersion: v1
@@ -71,15 +71,15 @@ spec: { containers: [{ name: c, image: "quay.io/argoproj/argocd:v3.5.4" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: ours-digest-dev, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: ours-digest-dev, namespace: dev-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "mladenovskistefan/frontend@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: foreign-registry-stage, namespace: stage-platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: foreign-registry-stage, namespace: stage-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "evil.io/miner@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] }
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: tag-only-dev, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: x } }
+metadata: { name: tag-only-dev, namespace: dev-frontend, labels: { app.kubernetes.io/name: x } }
 spec: { containers: [{ name: c, image: "mladenovskistefan/frontend:1.0.0" }] }

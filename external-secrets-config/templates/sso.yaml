@@ -10,7 +10,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   refreshInterval: {{ .Values.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store }
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-platform }
   target:
     name: {{ .Values.dex.secretName }}
     creationPolicy: Owner
@@ -35,7 +35,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   refreshInterval: {{ .Values.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store }
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-platform }
   target:
     name: {{ .Values.argocd.oidcSecretName }}
     creationPolicy: Owner

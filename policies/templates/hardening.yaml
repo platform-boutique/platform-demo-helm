@@ -2,7 +2,7 @@
   expression: >-
     object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])` -}}
 
-{{- include "pd.vpol" (dict "root" . "name" "require-resources" "scopes" (list "workload" "platform")
+{{- include "pd.vpol" (dict "root" . "name" "require-resources" "scopes" (list "env" "platform")
   "title" "Containers declare requests and a memory limit"
   "description" "Every container needs cpu and memory requests and a memory limit, so the scheduler can place it and one pod cannot starve the node. (CPU limits are deliberately not required: they only throttle.)"
   "rules" (include "pd.podRules" .) "variables" $cs
@@ -16,7 +16,7 @@
       'cpu' in c.resources.requests && 'memory' in c.resources.requests &&
       has(c.resources.limits) && 'memory' in c.resources.limits)).map(c, c.name).join(', ')`) }}
 
-{{- include "pd.vpol" (dict "root" . "name" "readonly-rootfs" "scopes" (list "workload" "platform")
+{{- include "pd.vpol" (dict "root" . "name" "readonly-rootfs" "scopes" (list "workload" "waypoint" "platform")
   "title" "Root filesystem is read-only"
   "description" "A writable root filesystem lets an attacker drop and run tools. Writable paths must be explicit volumes (tmpVolume in the charts)."
   "rules" (include "pd.podRules" .) "variables" $cs
@@ -28,7 +28,7 @@
     variables.containers.filter(c, !(has(c.securityContext) && has(c.securityContext.readOnlyRootFilesystem) &&
       c.securityContext.readOnlyRootFilesystem)).map(c, c.name).join(', ')`) }}
 
-{{- include "pd.vpol" (dict "root" . "name" "require-probes" "scopes" (list "workload" "platform") "controllers" (list "deployments" "statefulsets" "daemonsets")
+{{- include "pd.vpol" (dict "root" . "name" "require-probes" "scopes" (list "workload" "kafka" "platform") "controllers" (list "deployments" "statefulsets" "daemonsets")
   "matchConditions" `- name: not-a-job-pod
   expression: >-
     !has(object.metadata.ownerReferences) || !object.metadata.ownerReferences.exists(o, o.kind == 'Job')`
