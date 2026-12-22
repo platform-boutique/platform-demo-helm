@@ -13,6 +13,7 @@ Two kinds of things are rendered (see gitops/layers/*/applicationset-*.yaml):
                  output: <output-dir>/cluster-<cluster>-<app>.yaml  (Argo CD Application <app>)
 
 It also fails (with ::error:: lines) when
+  - a gateway of platform-gateway lacks the NodePort options, a fixed node port or its TargetGroupBinding, or a route names an unknown gateway;
   - an environment has no envs/<env>/common.yaml (its sizing), or a listed chart directory does not exist, or an environment's app name differs from its chart directory name
     (the promotion workflows rely on  <app> == chart directory == envs/<env>/values/<app>.yaml);
   - a service image is not set as image.tag + image.digest (sha256:<64 hex>) in envs/<env>/values/<app>.yaml;
@@ -214,6 +215,56 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
         for ns, apps in namespaces.items():
             if "frontend" in apps and not any(r["namespace"] == ns and r["service"] == "frontend" for r in routes.values()):
                 error(f"no gateway route (platform-gateway routes) for the frontend of '{env}' in namespace '{ns}'")
+
+# ─── gateways: NodePort with a fixed port, a binding per gateway, routes only to existing gateways ──────────────────────
+# Istio makes the Service of a Gateway a LoadBalancer unless the options ConfigMap (parametersRef) says otherwise; Kyverno refuses the
+# Service at admission, but then the gateway just never comes up. Catch it here, and the node ports and bindings that Terraform relies on.
+for cluster_dir in sorted(glob.glob("clusters/*/")):
+    cluster = os.path.basename(cluster_dir.rstrip("/"))
+    rendered_gateway = os.path.join(out, f"cluster-{cluster}-platform-gateway.yaml")
+    if not os.path.exists(rendered_gateway):
+        continue
+    docs = [d for d in yaml.safe_load_all(open(rendered_gateway)) if d]
+    by_kind = lambda kind: [d for d in docs if d["kind"] == kind]
+    configmaps = {(d["metadata"]["namespace"], d["metadata"]["name"]): d for d in by_kind("ConfigMap")}
+    bindings = {(d["metadata"]["namespace"], d["spec"]["serviceRef"]["name"]): d for d in by_kind("TargetGroupBinding")}
+    node_ports, target_groups, gateways = [], [], set()
+    for gw in by_kind("Gateway"):
+        ns, name = gw["metadata"]["namespace"], gw["metadata"]["name"]
+        gateways.add((ns, name))
+        ref = gw["spec"].get("infrastructure", {}).get("parametersRef", {})
+        cm = configmaps.get((ns, ref.get("name")))
+        service = yaml.safe_load(cm["data"].get("service", "{}")) if cm else {}
+        if service.get("spec", {}).get("type") != "NodePort":
+            error(f"{cluster}: gateway {ns}/{name} has no options ConfigMap that makes its Service a NodePort (Istio would create a LoadBalancer)")
+        ports = [p.get("nodePort") for p in service.get("spec", {}).get("ports", [])]
+        if not ports or not all(isinstance(p, int) and 30000 <= p <= 32767 for p in ports):
+            error(f"{cluster}: gateway {ns}/{name}: the Service needs fixed node ports in 30000-32767 (Terraform opens them), got {ports}")
+        node_ports += ports
+        binding = bindings.get((ns, f"{name}-istio"))
+        if not binding:
+            error(f"{cluster}: gateway {ns}/{name} has no TargetGroupBinding for its Service {name}-istio")
+        else:
+            target_groups.append(binding["spec"].get("targetGroupName"))
+            if not binding["spec"].get("nodeSelector"):
+                error(f"{cluster}: the TargetGroupBinding of {ns}/{name} has no nodeSelector (it would register every node, I-04)")
+    for what, values in (("node port", node_ports), ("target group", target_groups)):
+        for v in sorted({v for v in values if values.count(v) > 1}, key=str):
+            error(f"{cluster}: two gateways share the {what} {v}")
+    for route in by_kind("HTTPRoute"):
+        for ref in route["spec"]["parentRefs"]:
+            if (ref.get("namespace"), ref["name"]) not in gateways:
+                error(f"{cluster}: route {route['metadata']['namespace']}/{route['metadata']['name']} names the gateway {ref.get('namespace')}/{ref['name']}, which does not exist")
+    gateway_namespaces = {ns for ns, _ in gateways}
+    declared = {n["name"] for n in (load(f"clusters/{cluster}/values/cluster-bootstrap.yaml") or {}).get("namespaces", [])}
+    policies = chart_values("policies", cluster)
+    if sorted(policies.get("gatewayNamespaces", [])) != sorted(gateway_namespaces):
+        error(f"gatewayNamespaces of the policies {sorted(policies.get('gatewayNamespaces', []))} differ from the gateway namespaces of platform-gateway {sorted(gateway_namespaces)}")
+    listed = {d["namespace"] for d in load("gitops/apps/appproject-platform.yaml")["spec"].get("destinations", [])}
+    for ns in sorted(gateway_namespaces - listed):
+        error(f"gitops/apps/appproject-platform.yaml: destination namespace '{ns}' is missing (a gateway namespace)")
+    for ns in sorted(gateway_namespaces - declared):
+        error(f"gateway namespace '{ns}' is not declared in clusters/{cluster}/values/cluster-bootstrap.yaml")
 
 # AppProject destinations (cluster `in-cluster` unless an entry names another one, which the projects must then list explicitly).
 for project, needs in (("workloads", "every shop namespace"), ("platform", "the namespaces of the shop routes"), ("secrets", "the shop credentials")):

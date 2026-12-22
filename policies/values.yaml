@@ -16,6 +16,11 @@ scopes:
   workload: [platform-demo, dev-platform-demo, stage-platform-demo]
   platform: [argocd, backstage, sso]  # third-party stacks and the portal: registry/resources/probes checks, never the identity rules
 
+# Namespaces of the two Istio gateways (INFRA-PLAN 5.6): `gateway-system` (everything but prod; platform pool) and `prod-gateway` (prod
+# pool). Their Services are the only NodePorts of the cluster (the ALB reaches them through TargetGroupBindings), and changes to
+# Gateways and routes there are protected like in the policed namespaces. Keep in step with clusters/main/values/platform-gateway.yaml.
+gatewayNamespaces: [gateway-system, prod-gateway]
+
 # Hostnames HTTPRoutes may claim.
 domain: platform-demo.click
 

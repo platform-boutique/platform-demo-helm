@@ -1,39 +1,60 @@
-# Hostnames are built from `domain`:  shop, dev.shop, stage.shop, grafana, argocd, hubble, backstage, dex . <domain>
+# Hostnames are built from `domain`:  shop, dev.shop, stage.shop, grafana, argocd, backstage, dex . <domain>
 domain: platform-demo.click
 
-# Cilium registers this GatewayClass when gatewayAPI.enabled=true.
-gatewayClassName: cilium
+# Istio registers this GatewayClass (layer mesh). It creates a Deployment and a Service named <gateway>-istio for every Gateway.
+gatewayClassName: istio
 
-gateway:
-  name: platform-gateway
-  namespace: gateway-system
+# The gateways' listener: plain HTTP, TLS ends at the ALB. Port 80 works without privileges (Istio sets net.ipv4.ip_unprivileged_port_start).
+listenerPort: 80
 
-# Ports the Gateway listens on. Cilium runs it in host-network mode (no LoadBalancer Service): the ports are bound on every node, so
-# they must be > 1023. `http` must equal Terraform's `gateway_port` (the ALB's target group forwards to it).
-listeners:
-  http: 8080
-  https: 8443      # only used when tls.enabled
+# Two gateways behind the ALB (INFRA-PLAN 5.6, FD-2). The key is the Gateway's name. Per gateway:
+#   namespace         where the Gateway, its generated Deployment/Service and its TargetGroupBinding live (declared in cluster-bootstrap).
+#                     The namespace's tenant decides the node pool of the pods (Kyverno placement, policies/): prod-gateway is tenant prod,
+#                     gateway-system is tenant platform. Keep `gatewayNamespaces` of policies/values.yaml equal to these.
+#   host              the listener's hostname under `domain`: "shop" = shop.<domain>, "*" = any host under <domain>
+#   tenants           FD-5: the gateway accepts routes only from namespaces labelled platform.demo/tenant=<one of these>
+#   replicas          pods of the gateway
+#   nodePort          fixed node port of the Service (30000-32767). Terraform opens it from the ALB in the node security group and the
+#                     ALB's target group health-checks it: keep it equal to infra-terraform (modules/alb, node port of the gateway).
+#   targetGroup       NAME of the Terraform target group of this gateway (the controller looks it up by name; the ARN changes with every
+#                     deploy). Keep it equal to infra-terraform (modules/alb).
+#   pool              node pool whose nodes are registered as targets (a TargetGroupBinding nodeSelector, I-04)
+gateways:
+  prod:
+    namespace: prod-gateway
+    host: shop
+    tenants: [prod]
+    replicas: 2
+    nodePort: 30080
+    targetGroup: platform-demo-gw-prod
+    pool: prod
+  other:
+    namespace: gateway-system
+    host: "*"
+    tenants: [dev, stage, platform]
+    replicas: 1
+    nodePort: 30081
+    targetGroup: platform-demo-gw-other
+    pool: platform
 
-# TLS. On AWS it ends at the ALB (ACM certificate, port 80 is redirected to 443 there), so the cluster needs no certificate and the
-# Gateway speaks plain HTTP. Set enabled: true to add an HTTPS listener with this Secret and turn the HTTP listener into a redirect.
-tls:
-  enabled: false
-  secretName: platform-tls     # kubernetes.io/tls Secret in gateway.namespace covering *.<domain>
+# Namespace label of the tenant (cluster-bootstrap) and node label of the pool (policies/values.yaml `placement.poolLabel`).
+tenantLabel: platform.demo/tenant
+poolLabel: platform.demo/pool
 
-# Every route sets this request header. The ALB sends X-Forwarded-Proto: https, but Cilium's Envoy rewrites it to the scheme of ITS
-# connection (http), and applications that set Secure cookies or build absolute URLs (Argo CD, Backstage, Dex, the shop) need to
-# see https. Empty = do not touch the header (use when TLS ends at this Gateway).
+# Every route sets this request header. The ALB sends X-Forwarded-Proto: https, but the gateway's Envoy replaces it with the scheme of ITS
+# connection (http) unless told how many proxies to trust, and applications that set Secure cookies or build absolute URLs (Argo CD,
+# Backstage, Dex, the shop) need to see https. Empty = do not touch the header.
 forwardedProto: https
 
-# One HTTPRoute per entry, in the namespace of the Service it points to. `enabled: false` drops the route (its Route 53 record can stay).
+# One HTTPRoute per entry, in the namespace of the Service it points to, attached to the gateway named by `gateway` (default: other).
+# The route's namespace must belong to a tenant that gateway accepts. `enabled: false` drops the route (its Route 53 record can stay).
 routes:
   # The shop, one route per environment, each in the environment's namespace (they must match envs/<env>/workloads.yaml). Prod has the
-  # bare host; dev and stage are subdomains of it. The route name is the key, so give every environment its own.
-  shop:        { namespace: platform-demo,       service: frontend, port: 80, host: shop }
+  # bare host and its own gateway; dev and stage are subdomains of it. The route name is the key, so give every environment its own.
+  shop:        { gateway: prod, namespace: platform-demo,       service: frontend, port: 80, host: shop }
   shop-dev:    { namespace: dev-platform-demo,   service: frontend, port: 80, host: dev.shop }
   shop-stage:  { namespace: stage-platform-demo, service: frontend, port: 80, host: stage.shop }
-  grafana:   { namespace: monitoring,    service: grafana,       port: 3000, host: grafana, enabled: false }   # no Grafana on this cluster
+  grafana:   { namespace: monitoring,    service: grafana,       port: 3000, host: grafana, enabled: false }   # no Grafana until the observability stacks (P5)
   argocd:    { namespace: argocd,        service: argocd-server, port: 80,   host: argocd }
-  hubble:    { namespace: kube-system,   service: hubble-ui,     port: 80,   host: hubble }
   backstage: { namespace: backstage,     service: backstage,     port: 80,   host: backstage }
   dex:       { namespace: sso,           service: dex,           port: 80,   host: dex }

@@ -1,0 +1,89 @@
+# AWS Load Balancer Controller: registers the nodes of a pool in the ALB's target group of each Istio gateway (TargetGroupBinding, chart
+# platform-gateway). It never creates a load balancer: the ALB and its target groups are Terraform's (INFRA-PLAN FD-3), the Ingress and
+# Service controllers have nothing to do, and the Service mutator (which would make it the default for LoadBalancer Services) is off.
+# Chart pinned to an exact version (3.8.0, app v3.8.0). Wave 5 of the platform layer: before the add-ons (wave 10), whose platform-gateway
+# chart creates the bindings; the child Application retries until the CRD and the webhooks exist.
+#
+# Namespace kube-system, which Kyverno's webhooks skip: the placement policy does not reach it, so the platform placement is set here
+# (the values the policy gives the platform tenant, policies/values.yaml `placement`; the class is created by cluster-bootstrap).
+#
+# Node network (I-01): the API server calls the controller's webhooks, and the pod network (Cilium overlay) is not routed in the VPC.
+# Host ports on the node, all free there: 9444 (webhooks; the node security group must open it from the control plane; the default 9443
+# is Kyverno's), 9445 (metrics; the default 8080 is istiod's), 61779 (health). kube-system has no Pod Security level.
+#
+# AWS API access without the instance metadata service (node hop limit 1, I-04): region and VPC are set explicitly. The VPC is created by
+# every deploy, so its id is not in Git: it is looked up by its Name tag (vpcTags; Terraform names the VPC `platform-demo`). To use an id
+# instead, replace vpcTags by `vpcId: vpc-...`.
+#
+# IRSA: the role comes from infra-terraform (module alb, P2-07): output `load_balancer_controller_role_arn`, role name
+# `platform-demo-load-balancer-controller`, trusting system:serviceaccount:kube-system:aws-load-balancer-controller and allowed to
+# register targets in the two gateway target groups only. REPLACE <ACCOUNT_ID> with the AWS account id.
+#
+# The chart creates its webhook certificate with genCA, i.e. a new one at every render: Argo CD must not compare the Secret and the
+# webhook configurations' caBundle, or it shows OutOfSync forever.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aws-load-balancer-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: lb-controller
+  source:
+    repoURL: https://aws.github.io/eks-charts
+    chart: aws-load-balancer-controller
+    targetRevision: 3.8.0
+    helm:
+      releaseName: aws-load-balancer-controller
+      valuesObject:
+        clusterName: platform-demo
+        region: us-east-1
+        vpcTags: { Name: platform-demo }
+        serviceAccount:
+          create: true
+          name: aws-load-balancer-controller
+          annotations:
+            eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/platform-demo-load-balancer-controller
+        replicaCount: 1
+        hostNetwork: true
+        dnsPolicy: ClusterFirstWithHostNet
+        webhookBindPort: 9444
+        metricsBindAddr: ":9445"
+        nodeSelector: { platform.demo/pool: platform }
+        tolerations:
+          - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+        priorityClassName: platform-high
+        resources:
+          requests: { cpu: 25m, memory: 64Mi }
+          limits: { memory: 256Mi }
+        # Gateways are Terraform's and Istio's: no Ingress, no IngressClass, no WAF or Shield calls (the role would not allow them).
+        createIngressClassResource: false
+        ingressClassParams: { create: false }
+        webhookConfig: { disableIngressValidation: true }
+        enableShield: false
+        enableWaf: false
+        enableWafv2: false
+        # Never the default controller of LoadBalancer Services: those are refused by Kyverno anyway (pd-no-loadbalancer-services).
+        enableServiceMutatorWebhook: false
+  destination: { name: in-cluster, namespace: kube-system }
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: aws-load-balancer-tls
+      jsonPointers: [/data]
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions: ['.webhooks[].clientConfig.caBundle']
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions: ['.webhooks[].clientConfig.caBundle']
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true, RespectIgnoreDifferences=true]
+    retry:
+      limit: 6
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

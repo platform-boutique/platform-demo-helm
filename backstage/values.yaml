@@ -47,6 +47,8 @@ networkPolicy:
   # RDS lives in the VPC: allowed on 5432 only.
   rdsCidr: 10.0.0.0/16
   rdsPort: 5432
+  # The Istio gateway that reaches the portal (chart platform-gateway: gateway `other` in gateway-system).
+  gateway: { namespace: gateway-system, name: other }
   # Further CiliumNetworkPolicy egress rules (raw objects), e.g. Grafana if it is deployed.
   extraEgress: []
 

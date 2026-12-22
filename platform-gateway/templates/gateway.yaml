@@ -1,29 +1,59 @@
 {{- /*
-The GatewayClass `cilium` is created by Cilium itself (gatewayAPI.enabled=true); this chart only declares the Gateway.
+The GatewayClass `istio` is created by istiod. Per gateway: the options ConfigMap (parametersRef), the Gateway, and the
+TargetGroupBinding that registers the pool's nodes in the ALB's target group of this gateway.
 */}}
+{{- range $name, $g := .Values.gateways }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-options
+  namespace: {{ $g.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"   # before the Gateway: Istio reads it when it creates the Service
+data:
+  # Istio creates a Service of type LoadBalancer unless told otherwise (INFRA-PLAN I-04): NodePort with a fixed port, so that Terraform
+  # can open it and the ALB can reach it. Merged over the generated Service (strategic merge, ports by `port`).
+  service: |
+    spec:
+      type: NodePort
+      ports:
+        - port: {{ $.Values.listenerPort }}
+          nodePort: {{ $g.nodePort }}
+  deployment: |
+    spec:
+      replicas: {{ $g.replicas }}
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
-  name: {{ .Values.gateway.name }}
-  namespace: {{ .Values.gateway.namespace }}
+  name: {{ $name }}
+  namespace: {{ $g.namespace }}
 spec:
-  gatewayClassName: {{ .Values.gatewayClassName }}
+  gatewayClassName: {{ $.Values.gatewayClassName }}
+  infrastructure:
+    parametersRef: { group: "", kind: ConfigMap, name: {{ $name }}-options }
   listeners:
     - name: http
       protocol: HTTP
-      port: {{ .Values.listeners.http }}
-      hostname: "*.{{ .Values.domain }}"
+      port: {{ $.Values.listenerPort }}
+      hostname: {{ printf "%s.%s" $g.host $.Values.domain | quote }}
       allowedRoutes:
-        namespaces: { from: All }
-    {{- if .Values.tls.enabled }}
-    - name: https
-      protocol: HTTPS
-      port: {{ .Values.listeners.https }}
-      hostname: "*.{{ .Values.domain }}"
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - { kind: Secret, name: {{ .Values.tls.secretName }} }
-      allowedRoutes:
-        namespaces: { from: All }
-    {{- end }}
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - { key: {{ $.Values.tenantLabel }}, operator: In, values: {{ toJson $g.tenants }} }
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $g.namespace }}
+spec:
+  serviceRef: { name: {{ $name }}-istio, port: {{ $.Values.listenerPort }} }
+  targetGroupName: {{ $g.targetGroup }}
+  targetType: instance
+  nodeSelector:
+    matchLabels: { {{ $.Values.poolLabel }}: {{ $g.pool }} }
+{{- end }}

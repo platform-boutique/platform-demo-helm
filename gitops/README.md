@@ -4,7 +4,7 @@ After `terraform apply` the cluster contains Cilium (with SPIRE mutual authentic
 
 ```
 platform-root  (Terraform; path gitops/apps)
- |-- AppProjects (wave -10): platform-admin, bootstrap, secrets, security, mesh, platform, workloads
+ |-- AppProjects (wave -10): platform-admin, bootstrap, secrets, security, mesh, lb-controller, platform, workloads
  |-- layer-bootstrap  (wave 0)   gitops/layers/bootstrap
  |     `-- cluster-bootstrap          namespaces + labels
  |-- layer-security   (wave 10)  gitops/layers/security
@@ -12,7 +12,7 @@ platform-root  (Terraform; path gitops/apps)
  |-- layer-mesh       (wave 15)  gitops/layers/mesh
  |     `-- istio-base (0) -> istiod (10) -> istio-cni (20) -> ztunnel (30)        Istio ambient, namespace istio-system
  |-- layer-platform   (wave 20)  gitops/layers/platform
- |     |-- platform-network-policies (0) -> platform-addons ApplicationSet (10) + metrics-server (10) -> argocd (20)
+ |     |-- platform-network-policies (0) -> aws-load-balancer-controller (5) -> platform-addons ApplicationSet (10) + metrics-server (10) -> argocd (20)
  |     |                                     `-- platform-gateway, dex, backstage   (clusters/main/addons.yaml)
  `-- layer-workloads  (wave 20)  gitops/layers/workloads
        `-- platform-workloads ApplicationSet -> <env>-<app> x 12 for each of dev, stage, prod   (envs/<env>/workloads.yaml)
@@ -33,15 +33,16 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 | mesh / 10 | `istiod` | `mesh` | The control plane, from the vendored chart `istiod/` (upstream 1.32.2 plus a host-network switch) with `clusters/main/values/istiod.yaml`: profile ambient, node network, platform pool, `meshConfig.defaultHttpRetryPolicy.attempts: 0`, untaint controller | The node agents need istiod; Healthy only with a Ready pod |
 | mesh / 20 | `istio-cni` | `mesh` | The CNI node agent (DaemonSet, every node, tolerates all taints; chart `istio/cni` 1.32.2) | Redirects enrolled pods' traffic to ztunnel; istiod removes the startup taint when it is Ready |
 | mesh / 30 | `ztunnel` | `mesh` | The per-node proxy (DaemonSet, every node, tolerates all taints; chart `istio/ztunnel` 1.32.2) | Last: needs istiod for certificates and the CNI agent for redirection |
-| platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system | Rules exist before the pods |
-| platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway`, `dex`, `backstage` (from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
+| platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system (the Istio gateway `other` is the way in) | Rules exist before the pods |
+| platform / 5 | `aws-load-balancer-controller` | `lb-controller` | AWS Load Balancer Controller (chart 3.8.0) in `kube-system`, on the host network (webhooks 9444); registers nodes in Terraform's target groups; no Ingress, no load balancers | The `TargetGroupBinding` CRD and webhooks before the gateways' bindings (wave 10) |
+| platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway` (two Istio gateways, bindings, routes), `dex`, `backstage` (from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
 | platform / 10 | `metrics-server` | `platform` | metrics-server (chart 3.14.0) in `kube-system`, on the host network (port 4443); with its own platform placement | `metrics.k8s.io` for HorizontalPodAutoscalers and `kubectl top`; the API server must reach it, which the pod network does not allow |
 | platform / 20 | `argocd` | `platform-admin` | Argo CD managing itself from `argocd/values.yaml` (admin off, Dex SSO) | Last on purpose: `admin.enabled=false` is applied only after the `argocd-oidc` Secret exists and Dex was deployed |
 | workloads / 20 | ApplicationSet `platform-workloads` | `workloads` | The shop, three environments (`dev-`, `stage-`, `prod-<app>`): per environment 10 services, `product-catalog-db` and `cart-redis` StatefulSets, each in its own namespace | Needs security (policies, mutation, secrets) but not Dex/Backstage, hence the same wave as platform: a missing GitHub OAuth parameter must not keep the shop from deploying |
 
 Generated Applications (ApplicationSets) cannot be ordered against each other - the controller creates them, a sync does not - so the shop's services and the add-ons rely on retries until their dependencies are up (as before).
 
-**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace and PriorityClass), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `mesh` (Istio: CRDs, cluster roles, webhook configurations; destination `istio-system` only), `platform` (namespaced add-on resources, the two ClusterRoles Dex/Backstage need and the metrics-server `APIService`; **no Namespace rights**), `workloads` (namespaced resources in the three shop namespaces only, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
+**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace and PriorityClass), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `mesh` (Istio: CRDs, cluster roles, webhook configurations; destination `istio-system` only), `lb-controller` (the Load Balancer Controller: CRDs, cluster roles, webhooks; destination `kube-system` only), `platform` (namespaced add-on resources incl. the gateways' Gateways, routes and bindings in `gateway-system` and `prod-gateway`, the two ClusterRoles Dex/Backstage need and the metrics-server `APIService`; **no Namespace rights**), `workloads` (namespaced resources in the three shop namespaces only, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
 
 ## Istio ambient (layer `mesh`)
 
@@ -74,7 +75,7 @@ If something is stuck: `kubectl -n argocd get applications -o wide`, then `argoc
 
 ## What Terraform must provide (contract)
 
-Namespaces `argocd`, `external-secrets` (ServiceAccount `external-secrets` with the IRSA annotation); Cilium with `authentication.mutual.spire` (server as root, gp3 PVC), WireGuard, Gateway API on the host network, Hubble; default StorageClass `gp3`; an ALB that terminates TLS and forwards HTTP to port **8080** on every node (`gateway_port`); Route 53 records for argocd, backstage, dex, hubble, shop, dev.shop, stage.shop (and a certificate that covers `*.shop.platform-demo.click`: the wildcard `*.platform-demo.click` stops at one label); Argo CD helm release `argocd` (chart 10.10.0, `server.insecure=true`); `root.yaml` mirrored. **The ALB must also admit the NAT gateways' public addresses on 443**: Argo CD and Backstage fetch `https://dex.platform-demo.click` from inside the cluster, which goes out through the NAT gateway and back in through the ALB.
+Namespaces `argocd`, `external-secrets` (ServiceAccount `external-secrets` with the IRSA annotation); Cilium with `authentication.mutual.spire` (server as root, gp3 PVC), WireGuard; the Gateway API CRDs (experimental channel, v1.7.0); default StorageClass `gp3`; an ALB that terminates TLS, with host rules to two target groups (names `platform-demo-gw-prod`: `shop`, and `platform-demo-gw-other`: everything else) that forward HTTP to the fixed node ports **30080** (prod gateway, targets: prod pool) and **30081** (other gateway, targets: platform pool), with the security group rules for them and health checks; an IAM role for the Load Balancer Controller (IRSA; output `load_balancer_controller_role_arn`, limited to registering targets in these two target groups; its account id goes into `gitops/layers/platform/application-aws-load-balancer-controller.yaml`); node security group rules from the control plane for the webhook ports of istiod (15017) and the Load Balancer Controller (9444); node groups and NodePools that create nodes with the startup taint `cni.istio.io/not-ready` (NoSchedule); Route 53 records for argocd, backstage, dex, grafana, shop, dev.shop, stage.shop (and a certificate that covers `*.shop.platform-demo.click`: the wildcard `*.platform-demo.click` stops at one label); Argo CD helm release `argocd` (chart 10.10.0, `server.insecure=true`); `root.yaml` mirrored. **The ALB must also admit the NAT gateways' public addresses on 443**: Argo CD and Backstage fetch `https://dex.platform-demo.click` from inside the cluster, which goes out through the NAT gateway and back in through the ALB.
 
 ## Namespaces and Pod Security
 
@@ -88,21 +89,28 @@ Shop services use CiliumNetworkPolicy with `authentication.mode: required` betwe
 
 ```bash
 kubectl -n argocd get applications                      # all Synced / Healthy
-cilium status --wait                                     # Cilium, Operator, Hubble OK; "Encryption: Wireguard"; "Mutual authentication" enabled
+cilium status --wait                                     # Cilium and Operator OK; "Encryption: Wireguard"; "Mutual authentication" enabled
 kubectl -n platform-demo exec deploy/frontend -- true    # refused (break-glass policy) - expected
 kubectl get externalsecrets -A                           # all SecretSynced / Ready
 kubectl get vpol,mpol,ivpol,gpol                         # all READY
-hubble observe -n platform-demo --verdict DROPPED -f     # nothing unexpected
-hubble observe -n platform-demo --type policy-verdict | grep -i auth    # "AUTH REQUIRED" turning into forwarded traffic
-hubble observe -n argocd --verdict DROPPED               # Argo CD must not be dropped (egress to API server, GitHub, Dex)
-hubble observe -n sso --verdict DROPPED; hubble observe -n backstage --verdict DROPPED
+kubectl -n kube-system exec ds/cilium -- cilium-dbg monitor --type drop    # on a node; nothing unexpected for argocd, sso, backstage, gateway-system (there is no Hubble)
+kubectl -n istio-system get pods -o wide; kubectl get nodes -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints[*].key   # ztunnel and the CNI agent on every node; no cni.istio.io/not-ready left
+kubectl get gateways,targetgroupbindings -A              # both gateways Programmed; one binding per gateway
 policies/tests/live/adversarial.sh                       # live admission suite
-curl -sI https://argocd.platform-demo.click | head -3    # 200 from the ALB through the Gateway; the same for backstage, dex (/.well-known/openid-configuration), shop, dev.shop, stage.shop, hubble
+curl -sI https://argocd.platform-demo.click | head -3    # 200 from the ALB through the gateway; the same for backstage, dex (/.well-known/openid-configuration), shop, dev.shop, stage.shop
 ```
 
-## Gateway on EKS
+## Gateways on EKS
 
-`platform-gateway` declares one Gateway with an HTTP listener on 8080 (the port the ALB forwards to; Cilium binds it on every node) and HTTPRoutes for the shop (`shop`, `dev.shop`, `stage.shop`, each in its environment's namespace), argocd, hubble, backstage and dex under `platform-demo.click` (Grafana is a disabled entry: no monitoring stack on this cluster). TLS and the HTTP-to-HTTPS redirect are the ALB's. Cilium's Envoy rewrites `X-Forwarded-Proto` to the scheme of its own connection, so each route sets `X-Forwarded-Proto: https` explicitly. Argo CD runs with `server.insecure` (plain HTTP behind the ALB). Hubble UI has no login of its own: the ALB's address allow-list is its only protection.
+`platform-gateway` declares **two Istio gateways** (Gateway API, GatewayClass `istio`; INFRA-PLAN 5.6): `prod` in `prod-gateway` (tenant prod, so Kyverno places it on the prod pool; host `shop`) and `other` in `gateway-system` (platform pool; every other host). Each has:
+
+- a ConfigMap (`<gateway>-options`, the Gateway's `infrastructure.parametersRef`) that makes the Service Istio generates (`<gateway>-istio`) a **NodePort with a fixed port** (30080 prod, 30081 other) and sets the replicas. Istio would otherwise create a `LoadBalancer` Service, and Kyverno refuses those (`pd-no-loadbalancer-services`);
+- a `TargetGroupBinding` that the AWS Load Balancer Controller (`aws-load-balancer-controller`, platform layer wave 5) uses to register the nodes of the gateway's pool (`nodeSelector` on the pool label) in the Terraform target group of that gateway, found by name. The controller creates no load balancer and no security group rule: Terraform owns both;
+- an HTTP listener on port 80 that accepts routes only from the namespaces of its tenants (`platform.demo/tenant`: prod from `prod`; other from `dev`, `stage`, `platform`).
+
+HTTPRoutes (one per entry of `routes`, in the namespace of the Service) cover the shop (`shop` on `prod`, `dev.shop` and `stage.shop` on `other`), argocd, backstage and dex under `platform-demo.click`; Grafana is a disabled entry until the observability stacks exist. TLS and the HTTP-to-HTTPS redirect are the ALB's. The gateway's Envoy replaces `X-Forwarded-Proto` with the scheme of its own connection, so each route sets `X-Forwarded-Proto: https` explicitly. Argo CD runs with `server.insecure` (plain HTTP behind the ALB). There is no Hubble route: Hubble is gone.
+
+The Load Balancer Controller runs on the node network like istiod (webhooks, port 9444; I-01) and finds the VPC by its `Name` tag (`vpcTags`), because the instance metadata service is not reachable from pods (hop limit 1) and the VPC id changes with every deploy. Its IAM role annotation holds a placeholder for the account id.
 
 ## Operating
 

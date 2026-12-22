@@ -31,7 +31,7 @@ platform-demo-helm  (this repo, main)  <--- Argo CD polls --- app-of-apps layers
 platform-common/          library chart (templates only): Deployment, StatefulSet, Service, HPA, PDB, NetworkPolicy and
                           CiliumNetworkPolicy (networkPolicy.type), probes, security context helpers
 <service>/                10 Deployments + product-catalog-db / cart-redis StatefulSets; thin charts over platform-common
-platform-gateway/         Gateway (Cilium GatewayClass, plain HTTP on 8080 behind the ALB) and HTTPRoutes: shop (prod) + dev.shop + stage.shop, argocd, hubble, backstage, dex
+platform-gateway/         the two Istio gateways (prod, other: NodePort Services, TargetGroupBindings for the ALB, plain HTTP on 80) and the HTTPRoutes: shop (prod) + dev.shop + stage.shop, argocd, backstage, dex
 cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno profile, tenant)
 istiod/                   vendored upstream istio/istiod 1.32.2 plus a hostNetwork switch (the other Istio charts come from the Istio repository, gitops/layers/mesh/)
 platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system
@@ -59,7 +59,7 @@ The target is an **EKS** cluster whose infrastructure (VPC, cluster, Cilium, nod
    From there Argo CD creates the projects, the ApplicationSets, itself (from `gitops/argocd/values.yaml`), Kyverno and the policies, and one Application per entry of `clusters/main/addons.yaml` and of `envs/<env>/workloads.yaml`. See [`gitops/README.md`](gitops/README.md).
 3. Secrets are not in Git. They live in AWS Systems Manager Parameter Store (`/platform-demo/...`) and reach the cluster through External Secrets
    (see `secrets.md` in infra-terraform).
-4. The hostnames are `argocd`, `backstage`, `dex`, `hubble` and `shop` under `platform-demo.click`, plus `dev.shop` and `stage.shop` for the other two shop environments (`grafana` is a disabled route: no Grafana is deployed); people sign in with GitHub through Dex. Hosts, DNS records and certificate names are Terraform's; see [Environments](docs/environments.md).
+4. The hostnames are `argocd`, `backstage`, `dex` and `shop` under `platform-demo.click`, plus `dev.shop` and `stage.shop` for the other two shop environments (`grafana` is a disabled route: no Grafana is deployed); people sign in with GitHub through Dex. Hosts, DNS records and certificate names are Terraform's; see [Environments](docs/environments.md).
 
 ### Without Argo CD
 

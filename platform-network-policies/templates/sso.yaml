@@ -12,12 +12,12 @@ metadata:
 spec:
   description: >-
     Dex is reached only through the Gateway (browsers, and the applications that fetch the issuer URL through the NAT gateway and the ALB,
-    which also arrive as the `ingress` entity). It needs DNS, the Kubernetes API (its storage is custom resources) and HTTPS to GitHub.
+    which also arrive at the Istio gateway). It needs DNS, the Kubernetes API (its storage is custom resources) and HTTPS to GitHub.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: dex
   ingress:
-    - fromEntities: [ingress]
+    {{- include "pnp.fromGateway" . | nindent 4 }}
       toPorts:
         - ports:
             - { port: "5556", protocol: TCP }

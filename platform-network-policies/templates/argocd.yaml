@@ -36,12 +36,12 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "0"
 spec:
-  description: The Gateway (Cilium Envoy, entity `ingress`) reaches the Argo CD API/UI; so may the listed namespaces in-cluster.
+  description: The Istio gateway (namespace `gateway-system`, gateway `other`) reaches the Argo CD API/UI; so may the listed namespaces in-cluster.
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: argocd-server
   ingress:
-    - fromEntities: [ingress]
+    {{- include "pnp.fromGateway" . | nindent 4 }}
       toPorts:
         - ports:
             - { port: "8080", protocol: TCP }

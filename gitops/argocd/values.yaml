@@ -6,8 +6,8 @@ global:
 
 configs:
   params:
-    # TLS terminates at the ALB (Terraform); the Cilium Gateway forwards plain HTTP (port 80 of argocd-server). In-cluster traffic is
-    # encrypted by Cilium (WireGuard). The Gateway sets X-Forwarded-Proto: https on the route, so redirects and cookies are https.
+    # TLS terminates at the ALB (Terraform); the Istio gateway forwards plain HTTP (port 80 of argocd-server). In-cluster traffic is
+    # encrypted by Cilium (WireGuard). The route sets X-Forwarded-Proto: https, so redirects and cookies are https.
     server.insecure: true
     # Compare against what the API server would produce (dry-run apply) instead of a client-side diff; otherwise
     # Gateway API routes and StatefulSets, whose fields the API server defaults, stay OutOfSync forever.
