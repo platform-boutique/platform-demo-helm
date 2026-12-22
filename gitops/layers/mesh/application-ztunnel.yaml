@@ -1,0 +1,30 @@
+# Istio, step 4: ztunnel (DaemonSet), the per-node proxy of the ambient mesh: mutual TLS and the identity of every enrolled pod.
+# Chart istio/ztunnel, pinned (same version as istiod/). Wave 30, last: it connects to istiod for its certificates, and the CNI agent
+# must already redirect traffic to it. One pod on EVERY node, so it tolerates every taint of every pool (prod, nonprod, platform,
+# and the startup taints); system-node-critical is the chart's own priority class. Default requests (200m / 512Mi) are kept.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ztunnel
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "30"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: mesh
+  source:
+    repoURL: https://blob.istio.io/istio-release/charts
+    chart: ztunnel
+    targetRevision: 1.32.2
+    helm:
+      releaseName: ztunnel
+      valuesObject:
+        tolerations:
+          - { operator: Exists }
+  destination: { name: in-cluster, namespace: istio-system }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]    # the namespace comes from cluster-bootstrap
+    retry:
+      limit: 6
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

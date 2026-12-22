@@ -65,13 +65,14 @@ chk "no resources declared (LimitRange fills the defaults)"     allow "$(pod t14
 
 echo "== exposure and network policy"
 chk "Service type NodePort"                                     deny  "$(kubectl -n "$NS" create service nodeport np --tcp=80:80 --dry-run=server 2>&1)" "pd-restrict-service-types"
-chk "Service type LoadBalancer"                                 deny  "$(kubectl -n "$NS" create service loadbalancer lb --tcp=80:80 --dry-run=server 2>&1)" "pd-restrict-service-types"
+chk "Service type LoadBalancer"                                 deny  "$(kubectl -n "$NS" create service loadbalancer lb --tcp=80:80 --dry-run=server 2>&1)" "pd-no-loadbalancer-services"
+chk "Service type LoadBalancer in a gateway namespace"          deny  "$(kubectl -n gateway-system create service loadbalancer lb --tcp=80:80 --dry-run=server 2>&1)" "pd-no-loadbalancer-services"
 route() { cat <<EOF
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata: { name: r, namespace: $NS }
 spec:
-  parentRefs: [{ name: platform-gateway, namespace: gateway-system }]
+  parentRefs: [{ name: other, namespace: gateway-system }]
   hostnames: [$1]
   rules: [{ backendRefs: [{ name: frontend, port: 80 }] }]
 EOF

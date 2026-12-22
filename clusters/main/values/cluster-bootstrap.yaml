@@ -4,10 +4,11 @@
 # Tenants (INFRA-PLAN 5.3): prod, stage, dev (the shop environments) and platform. The tenant decides the node pool of the pods
 # (prod -> prod, stage and dev -> nonprod, platform -> platform; policies/ values `placement`).
 #   platform-demo, stage-platform-demo, dev-platform-demo   the shop, one namespace per environment (prod keeps the original name)
+#   prod-gateway                                            the prod Istio gateway (tenant prod); the other gateway is in gateway-system
 #   everything else                                         tenant platform
 # kube-system and the other namespaces of Terraform/Cilium are not listed: they use host networking, privileged pods and hostPath.
-# The shop namespaces move to `<env>-<app>` with the rest of the tenancy work (INFRA-PLAN P3-06); the system namespaces of Istio,
-# Karpenter and the Load Balancer Controller are added by their own charts' tasks.
+# The shop namespaces move to `<env>-<app>` with the rest of the tenancy work (INFRA-PLAN P3-06); the system namespaces of Karpenter
+# are added by its chart's task.
 namespaces:
   # created by Terraform, adopted here
   - { name: argocd, podSecurity: baseline, tenant: platform }
@@ -15,8 +16,11 @@ namespaces:
   # security layer
   - { name: kyverno, tenant: platform }              # admission controller with hostNetwork
   - { name: reloader, podSecurity: baseline, tenant: platform }
+  # mesh layer (Istio ambient). Kyverno's webhooks skip this namespace; the CNI agent and ztunnel are privileged and use hostPath, istiod uses the host network
+  - { name: istio-system, podSecurity: privileged, tenant: platform }
   # platform layer
-  - { name: gateway-system, podSecurity: baseline, tenant: platform }
+  - { name: gateway-system, podSecurity: baseline, tenant: platform }   # the gateway of everything but prod (platform pool)
+  - { name: prod-gateway, podSecurity: baseline, tenant: prod }        # the prod gateway (prod pool: the tenant places it)
   - { name: sso, podSecurity: baseline, tenant: platform }
   - { name: backstage, podSecurity: baseline, tenant: platform }
   # workloads layer (the shop, one namespace per environment: envs/<env>/workloads.yaml). Every namespace named there must be listed here,

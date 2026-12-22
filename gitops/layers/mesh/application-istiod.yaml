@@ -1,0 +1,40 @@
+# Istio, step 2: the control plane. The chart is vendored in istiod/ (upstream istio/istiod 1.32.2 plus a hostNetwork switch, see its
+# README); the values are in clusters/main/values/istiod.yaml: profile ambient, node network for the webhooks (I-01), platform pool,
+# meshConfig retries 0, untaint controller for the CNI startup taint (I-13). Wave 10: after the CRDs, before the node agents, which
+# need istiod. Healthy once its pod is Ready, so the next wave starts only with a working istiod.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: istiod
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: mesh
+  source:
+    repoURL: https://github.com/platform-boutique/platform-demo-helm.git
+    targetRevision: main
+    path: istiod
+    helm:
+      releaseName: istiod
+      valueFiles:
+        - ../clusters/main/values/istiod.yaml
+  destination: { name: in-cluster, namespace: istio-system }
+  # Istiod writes its CA bundle into the webhook configurations (and the failure policy of the validating one); Argo CD must not undo that.
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
+        - .webhooks[].failurePolicy
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true, RespectIgnoreDifferences=true]    # the namespace comes from cluster-bootstrap
+    retry:
+      limit: 6
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

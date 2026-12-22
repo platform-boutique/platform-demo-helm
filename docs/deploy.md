@@ -8,7 +8,7 @@ The target is an **EKS** cluster whose infrastructure (VPC, cluster, Cilium, nod
    From there Argo CD creates the projects, the ApplicationSets, itself (from `gitops/argocd/values.yaml`), Kyverno and the policies, and one Application per entry of `clusters/main/addons.yaml` and of `envs/<env>/workloads.yaml`. See [GitOps](gitops.md) and [Environments](environments.md).
 3. Secrets are not in Git. They live in AWS Systems Manager Parameter Store (`/platform-demo/...`) and reach the cluster through External Secrets
    (see `secrets.md` in infra-terraform).
-4. The hostnames are `argocd`, `backstage`, `dex`, `hubble` and `shop` under `platform-demo.click`, plus `dev.shop` and `stage.shop` for the other two shop environments (`grafana` is a disabled route: no Grafana is deployed); people sign in with GitHub through Dex. DNS records and the certificate are Terraform's (see [Environments](environments.md)).
+4. The hostnames are `argocd`, `backstage`, `dex` and `shop` under `platform-demo.click`, plus `dev.shop` and `stage.shop` for the other two shop environments (`grafana` is a disabled route: no Grafana is deployed); people sign in with GitHub through Dex. DNS records and the certificate are Terraform's (see [Environments](environments.md)).
 
 ## Without Argo CD
 

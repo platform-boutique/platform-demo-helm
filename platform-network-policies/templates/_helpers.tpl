@@ -27,3 +27,11 @@ app.kubernetes.io/part-of: platform-demo
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 platform.demo/component: network-policy
 {{- end -}}
+
+{{/* Ingress from the Istio gateway of the platform namespaces (its pods carry gateway.networking.k8s.io/gateway-name; the namespace's Cilium identity is its pod namespace label). */}}
+{{- define "pnp.fromGateway" -}}
+- fromEndpoints:
+    - matchLabels:
+        "k8s:io.kubernetes.pod.namespace": {{ .Values.gateway.namespace }}
+        "k8s:gateway.networking.k8s.io/gateway-name": {{ .Values.gateway.name }}
+{{- end -}}

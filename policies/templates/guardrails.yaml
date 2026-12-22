@@ -2,21 +2,32 @@
 
 {{- include "pd.vpol" (dict "root" . "name" "restrict-service-types" "scopes" (list "workload")
   "title" "Services are ClusterIP only"
-  "description" "NodePort and LoadBalancer Services and externalIPs open a path around the Gateway (the only ingress). Only the Cilium-managed Gateway Service in gateway-system may be a NodePort."
+  "description" "NodePort and LoadBalancer Services and externalIPs open a path around the gateways (the only ingress). Only the Services of the two Istio gateways, in the gateway namespaces, may be NodePorts (the ALB reaches them through TargetGroupBindings); a LoadBalancer is refused everywhere by pd-no-loadbalancer-services."
   "rules" `- apiGroups: [""]
   apiVersions: ["v1"]
   operations: ["CREATE", "UPDATE"]
   resources: ["services"]`
-  "nsSelector" `namespaceSelector:
+  "nsSelector" (printf `namespaceSelector:
   matchExpressions:
-    - { key: kubernetes.io/metadata.name, operator: NotIn, values: [gateway-system] }`
+    - { key: kubernetes.io/metadata.name, operator: NotIn, values: %s }` (toJson .Values.gatewayNamespaces))
   "validations" `- expression: >-
     !has(object.spec.type) || object.spec.type == 'ClusterIP'
   messageExpression: >-
-    'Service type ' + object.spec.type + ' is not allowed; expose it through the Gateway (HTTPRoute) instead'
+    'Service type ' + object.spec.type + ' is not allowed; expose it through a gateway (HTTPRoute) instead'
 - expression: >-
     !has(object.spec.externalIPs) || size(object.spec.externalIPs) == 0
   message: externalIPs are not allowed`) }}
+
+{{- include "pd.vpol" (dict "root" . "name" "no-loadbalancer-services" "scopes" (list "workload") "clusterWide" true
+  "title" "No Services of type LoadBalancer, anywhere"
+  "description" "A Service of type LoadBalancer makes a cloud controller create a load balancer that Terraform does not know and that blocks the destroy of the VPC. The ALB is Terraform's; the Load Balancer Controller only registers nodes into its target groups. No namespace is exempt, the gateway namespaces included (their Services are NodePorts)."
+  "rules" `- apiGroups: [""]
+  apiVersions: ["v1"]
+  operations: ["CREATE", "UPDATE"]
+  resources: ["services"]`
+  "validations" `- expression: >-
+    !has(object.spec.type) || object.spec.type != 'LoadBalancer'
+  message: Services of type LoadBalancer are not allowed (the load balancer is the ALB of Terraform)`) }}
 
 {{- include "pd.vpol" (dict "root" . "name" "restrict-route-hostnames" "scopes" (list "workload")
   "title" "HTTPRoutes only claim our domain"
@@ -51,7 +62,7 @@
   resources: ["gateways", "httproutes"]`
   "nsSelector" (printf `namespaceSelector:
   matchExpressions:
-    - { key: kubernetes.io/metadata.name, operator: In, values: %s }` (toJson (concat $policed (list "gateway-system"))))
+    - { key: kubernetes.io/metadata.name, operator: In, values: %s }` (toJson (concat $policed .Values.gatewayNamespaces)))
   "variables" (printf `- name: users
   expression: '%s'
 - name: patterns

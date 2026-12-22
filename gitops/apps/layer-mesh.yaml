@@ -1,0 +1,31 @@
+# Layer "mesh": Istio ambient: base (CRDs), istiod, the CNI node agent, ztunnel. Needs the namespace and the priority classes (bootstrap) and
+# the Gateway API CRDs (Terraform); Kyverno's webhooks skip istio-system, so it does not need the security layer, but it comes after it so
+# that nothing here starts while admission control is still coming up.
+# Sync wave 15 of platform-root: after security (10), before platform and workloads (20): the gateways (platform layer) and the enrolled
+# workloads need a working mesh. Argo CD syncs the layer, then waits until every Application in it is Healthy before it starts the
+# next wave. Deleting this file (or the layer's directory contents) removes the layer and, through the finalizer, everything in it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: layer-mesh
+  namespace: argocd
+  labels:
+    platform.demo/layer: mesh
+  annotations:
+    argocd.argoproj.io/sync-wave: "15"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  # platform-admin on purpose: whoever may create Applications in the argocd namespace may name any project, so a "smaller" project
+  # here would only look safer. The projects that matter limit what the Applications INSIDE the layer may deploy.
+  project: platform-admin
+  source:
+    repoURL: https://github.com/platform-boutique/platform-demo-helm.git
+    targetRevision: main
+    path: gitops/layers/mesh
+  destination: { name: in-cluster, namespace: argocd }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }

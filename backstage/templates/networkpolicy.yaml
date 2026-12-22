@@ -1,6 +1,6 @@
 {{- if .Values.networkPolicy.enabled }}
 # Everything the portal talks to, and nothing else. Once a CiliumNetworkPolicy selects the pod, any egress not listed is denied.
-#   in:  the Cilium Gateway (browsers) on 7007
+#   in:  the Istio gateway (browsers) on 7007
 #   out: DNS, the Kubernetes API (Kubernetes plugin), Argo CD's API, the internet on 443 (Dex through its public URL,
 #        GitHub catalog discovery) and the RDS PostgreSQL instance in the VPC on 5432. There is no in-cluster database any more.
 apiVersion: cilium.io/v2
@@ -15,7 +15,10 @@ spec:
       app.kubernetes.io/name: backstage
       app.kubernetes.io/instance: {{ .Release.Name }}
   ingress:
-    - fromEntities: [ingress]
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ .Values.networkPolicy.gateway.namespace }}
+            "k8s:gateway.networking.k8s.io/gateway-name": {{ .Values.networkPolicy.gateway.name }}
       toPorts:
         - ports: [{ port: "7007", protocol: TCP }]
   egress:

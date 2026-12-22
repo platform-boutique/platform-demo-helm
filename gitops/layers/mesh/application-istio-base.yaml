@@ -1,0 +1,35 @@
+# Istio, step 1: the CRDs (Istio's own, 15) and the default validating webhook. Chart istio/base, pinned to an exact version: keep
+# it equal to istiod/ (Chart.yaml), istio-cni and ztunnel. Wave 0 of the mesh layer.
+#
+# Istiod writes the CA bundle (and flips the failure policy of the validating webhook to Fail once it is ready) into the webhook
+# configuration; Argo CD must not undo that.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: istio-base
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: mesh
+  source:
+    repoURL: https://blob.istio.io/istio-release/charts
+    chart: base
+    targetRevision: 1.32.2
+    helm:
+      releaseName: istio-base
+  destination: { name: in-cluster, namespace: istio-system }
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: istiod-default-validator
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
+        - .webhooks[].failurePolicy
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true, RespectIgnoreDifferences=true]    # the namespace comes from cluster-bootstrap; ServerSideApply for the big CRDs
+    retry:
+      limit: 6
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

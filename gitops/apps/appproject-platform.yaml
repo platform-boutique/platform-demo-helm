@@ -6,17 +6,17 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
 spec:
-  description: Platform add-ons (Gateway and routes, Dex, Backstage, metrics-server) and the network policy of the platform namespaces. Namespaces are NOT created here (layer bootstrap does that).
+  description: Platform add-ons (the two Istio gateways with their routes and target group bindings, Dex, Backstage, metrics-server) and the network policy of the platform namespaces. Namespaces are NOT created here (layer bootstrap does that).
   sourceRepos:
     - https://github.com/platform-boutique/platform-demo-helm.git
     - https://kubernetes-sigs.github.io/metrics-server/
   destinations:
     - { name: in-cluster, namespace: gateway-system }
+    - { name: in-cluster, namespace: prod-gateway }
     - { name: in-cluster, namespace: sso }
     - { name: in-cluster, namespace: backstage }
     # HTTPRoutes and network policy live next to the services they belong to
     - { name: in-cluster, namespace: argocd }
-    - { name: in-cluster, namespace: kube-system }       # route to Hubble UI
     - { name: in-cluster, namespace: kube-system }       # metrics-server
     - { name: in-cluster, namespace: platform-demo }     # routes to the shop's frontend, one per environment namespace
     - { name: in-cluster, namespace: stage-platform-demo }

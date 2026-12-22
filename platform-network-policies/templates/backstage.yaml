@@ -17,7 +17,7 @@ spec:
     matchLabels:
       app.kubernetes.io/name: backstage
   ingress:
-    - fromEntities: [ingress]
+    {{- include "pnp.fromGateway" . | nindent 4 }}
       toPorts:
         - ports:
             - { port: "7007", protocol: TCP }

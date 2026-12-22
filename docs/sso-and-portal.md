@@ -28,7 +28,7 @@ Argo CD trust Dex. The portal's own documentation, with the architecture and the
 
 ```mermaid
 flowchart LR
-  B(["Browser"]) -->|"https, via Gateway"| GW["Cilium Gateway"]
+  B(["Browser"]) -->|"https, via ALB"| GW["Istio gateway"]
   GW --> APP["Backstage / Argo CD"]
   GW --> DEX["Dex"]
   APP -->|"https://dex.platform-demo.click"| DEX

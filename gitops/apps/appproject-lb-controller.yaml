@@ -1,0 +1,21 @@
+# The AWS Load Balancer Controller. Separate from `platform` on purpose: it needs CRDs, cluster roles and admission webhooks, which the
+# platform add-ons (Gateway, Dex, Backstage) must never be able to create.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: lb-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: AWS Load Balancer Controller (kube-system). Only registers nodes in Terraform's target groups (TargetGroupBinding); it never creates a load balancer. The only source is the AWS eks-charts repository.
+  sourceRepos:
+    - https://aws.github.io/eks-charts
+  destinations:
+    - { name: in-cluster, namespace: kube-system }
+  clusterResourceWhitelist:
+    - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+    - { group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration }
+    - { group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration }

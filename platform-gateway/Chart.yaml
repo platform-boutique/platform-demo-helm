@@ -1,10 +1,10 @@
 apiVersion: v2
 name: platform-gateway
 description: >-
-  Gateway API entry point for platform-demo on Cilium's Gateway API implementation: one Gateway and HTTPRoutes for the shop, Argo CD,
-  Hubble, Backstage and Dex (Grafana behind a flag). On AWS TLS ends at the ALB, so the Gateway listens with plain HTTP on the port
-  Terraform forwards to (8080, host network); an HTTPS listener with a certificate Secret is optional (`tls.enabled`).
-  Requires Cilium with gatewayAPI.enabled and the Gateway API CRDs (both installed by Terraform).
+  Gateway API entry points for platform-demo on Istio: two Gateways (prod, other), each with its NodePort Service (through the
+  Gateway's parametersRef), a TargetGroupBinding to the ALB's target group of that gateway, and the HTTPRoutes for the shop, Argo CD,
+  Backstage, Dex and Grafana (behind a flag). TLS ends at the ALB, so the gateways speak plain HTTP on port 80. Requires Istio (layer
+  mesh), the Gateway API CRDs (Terraform) and the AWS Load Balancer Controller (its TargetGroupBinding CRD).
 type: application
-version: 0.3.0
+version: 0.4.0
 appVersion: "1.0"
