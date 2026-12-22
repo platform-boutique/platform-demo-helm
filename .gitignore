@@ -22,6 +22,7 @@
 /review-service/charts/*.tgz
 /user-db/charts/*.tgz
 /user-service/charts/*.tgz
+/observability/charts/*.tgz
 .DS_Store
 
 # Never commit key material or environment files

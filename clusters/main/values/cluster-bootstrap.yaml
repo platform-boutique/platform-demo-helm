@@ -12,6 +12,10 @@ namespaces:
   - { name: argocd, podSecurity: baseline, profile: platform, tenant: platform }
   - { name: external-secrets, podSecurity: privileged, tenant: platform }   # Terraform labels it baseline; the webhook runs with hostNetwork, which baseline forbids
   - { name: karpenter, podSecurity: restricted, tenant: platform }          # with Karpenter's service account; Kyverno's webhooks skip it
+  # observability stacks of stage and prod (INFRA-PLAN OB-2; chart observability): created by Terraform with their service accounts,
+  # adopted here. Platform namespaces: platform pool, class platform-low
+  - { name: stage-monitoring, podSecurity: restricted, profile: platform, tenant: platform }
+  - { name: prod-monitoring, podSecurity: restricted, profile: platform, tenant: platform }
   # security layer
   - { name: kyverno, tenant: platform }              # admission controller with hostNetwork
   - { name: reloader, podSecurity: baseline, tenant: platform }
