@@ -37,10 +37,6 @@ extraEnv: {}
 dex:
   issuer: https://dex.platform-demo.click
 
-# Set to a RuntimeClass name (e.g. gvisor) to run the pod in a sandbox. Empty = the cluster default; on AWS a Kyverno mutation
-# also sets it from a namespace label, and a value here is the same thing stated explicitly.
-runtimeClassName: ""
-
 # Annotation read by stakater/reloader (gitops/apps/application-reloader.yaml): a changed Secret restarts the pod, which is how
 # the RDS password rotation (every 7 days) reaches Backstage. Harmless when reloader is not installed.
 reloadOnSecretChange: true

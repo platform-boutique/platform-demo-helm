@@ -1,7 +1,7 @@
-# Namespaces (labels decide Pod Security, the Kyverno profile and the gVisor sandbox), the RuntimeClass `gvisor`, and the one-off Job that
-# restarts Cilium once SPIRE is up. Chart: cluster-bootstrap/, values: clusters/main/values/cluster-bootstrap.yaml.
-# Terraform already provides: Cilium (+ SPIRE, WireGuard), EBS CSI, the default StorageClass gp3, CoreDNS, the argocd and external-secrets
-# namespaces, the gVisor runtime on the nodes. Nothing here creates those.
+# Namespaces (labels decide Pod Security, the Kyverno profile and the tenant). Chart: cluster-bootstrap/, values:
+# clusters/main/values/cluster-bootstrap.yaml.
+# Terraform already provides: Cilium, EBS CSI, the default StorageClass gp3, CoreDNS, the argocd and external-secrets namespaces.
+# Nothing here creates those.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

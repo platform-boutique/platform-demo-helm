@@ -45,7 +45,7 @@ spec:
       destination: { name: '{{ index . "cluster" | default "in-cluster" }}', namespace: '{{ .namespace }}' }
       syncPolicy:
         automated: { prune: true, selfHeal: true }
-        # The namespace (restricted, workload profile, gVisor) is declared in clusters/main/values/cluster-bootstrap.yaml, not created here.
+        # The namespace (restricted, workload profile, tenant) is declared in clusters/main/values/cluster-bootstrap.yaml, not created here.
         syncOptions: [ServerSideApply=true, PruneLast=true]
         retry:
           limit: 6

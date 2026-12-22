@@ -7,8 +7,6 @@ dex:
   issuer: https://dex.platform-demo.click
 config:
   files: [app-config.yaml, app-config.production.yaml, app-config.github.yaml]
-# Sandboxed runtime on AWS (RuntimeClass gvisor, created with the cluster add-ons). Kyverno also mutates it from a namespace label.
-runtimeClassName: gvisor
 images:
   # Released image (platform-demo-backstage v0.1.1, signed). A promotion pull request changes tag and digest here, like for every service.
   # The image carries the Amazon RDS CA bundle (NODE_EXTRA_CA_CERTS), see docs/secrets.md, "What the portal image needs".

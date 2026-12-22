@@ -5,7 +5,7 @@ platform-common/          library chart (templates only): Deployment, StatefulSe
                           CiliumNetworkPolicy (networkPolicy.type), probes, security context helpers
 <service>/                10 Deployments + product-catalog-db / cart-redis StatefulSets (and, not enabled yet, 4 more services + 4 databases + kafka); thin charts over platform-common
 platform-gateway/         Gateway (Cilium GatewayClass, plain HTTP on 8080 behind the ALB) and HTTPRoutes: shop (prod) + dev.shop + stage.shop, argocd, hubble, backstage, dex
-cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno profile, gVisor), RuntimeClass gvisor, the one-off SPIRE/Cilium restart Job
+cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno profile, tenant)
 platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system
 external-secrets-config/  ClusterSecretStores and ExternalSecrets (AWS SSM Parameter Store / Secrets Manager -> Kubernetes Secrets)
 dex/, backstage/          SSO provider (Dex) and the developer portal (Backstage on RDS); deployed as add-ons from clusters/main/addons.yaml

@@ -14,8 +14,8 @@ metadata:
     {{- with .profile }}
     platform.demo/profile: {{ . }}
     {{- end }}
-    {{- if .sandbox }}
-    platform.demo/sandbox: gvisor
+    {{- with .tenant }}
+    platform.demo/tenant: {{ . }}
     {{- end }}
   annotations:
     argocd.argoproj.io/sync-wave: "-10"

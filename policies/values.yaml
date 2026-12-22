@@ -132,18 +132,6 @@ protectedChanges:
     - system:masters
     - kubeadm:cluster-admins
 
-# gVisor sandbox. Pods in namespaces labelled <namespaceLabel>=<namespaceLabelValue> get `runtimeClassName: <runtimeClassName>` (the
-# RuntimeClass is created by cluster-bootstrap; the label by the same chart's namespace list) unless they already name a runtime class,
-# use the host network/PID/IPC, are privileged, mount a hostPath, or carry the annotation <optOutAnnotation>=disabled.
-# failurePolicy Fail: if Kyverno is down, pods in those namespaces are refused instead of silently starting without the sandbox.
-sandbox:
-  enabled: true
-  runtimeClassName: gvisor
-  namespaceLabel: platform.demo/sandbox
-  namespaceLabelValue: gvisor
-  optOutAnnotation: platform.demo/sandbox
-  failurePolicy: Fail
-
 # kubectl exec / attach / debug into workload pods is refused unless the pod carries this annotation set to "true".
 breakGlass:
   annotation: platform.demo/break-glass

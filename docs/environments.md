@@ -49,7 +49,7 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
   namespace) plus the Gateway (`fromEntities: [ingress]`), and require SPIFFE mutual authentication. Nothing allows a pod of one environment
   to reach another one. The service names in the charts are short (`cart-service:7070`), so they resolve inside the pod's own namespace.
 - **Policy:** `scopes.workload` in `policies/values.yaml` lists the three namespaces; the namespaces carry identical labels (Pod Security
-  `restricted`, profile `workload`, sandbox `true`).
+  `restricted`, profile `workload`, tenant `prod`, `stage` or `dev`).
 - **Secrets:** one ExternalSecret per namespace, each reading its own Parameter Store entry (`shop.environments` in `external-secrets-config/values.yaml`).
 - **Argo CD:** the `workloads` project lists the three namespaces as destinations; the `platform` project may create the HTTPRoutes in them; `secrets` the ExternalSecrets.
 - **Shared on purpose:** the node pool, the Gateway, the Kyverno cluster policies, the namespace quota (each namespace gets its own).

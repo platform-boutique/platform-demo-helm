@@ -36,7 +36,6 @@ Scope **workload** = the three shop namespaces `platform-demo` (prod), `stage-pl
 | `pd-namespace-pod-security` | Validating | cluster | workload namespaces (and any namespace labelled `platform.demo/profile: workload`) must enforce Pod Security `restricted`; platform namespaces at least `baseline` |
 | `pd-default-no-api-token` | Mutating | workload | sets `automountServiceAccountToken: false` when the pod says nothing |
 | `pd-default-seccomp-workload/-platform` | Mutating | both | sets `seccompProfile: RuntimeDefault` when unset |
-| `pd-sandbox-gvisor` | Mutating | namespaces labelled `platform.demo/sandbox=gvisor` | sets `runtimeClassName: gvisor` (see below); `failurePolicy: Fail` |
 | `pd-backstage-kubernetes-id` | Mutating | workload | copies `app.kubernetes.io/name` into `backstage.io/kubernetes-id` (the Backstage Kubernetes plugin's selector) |
 | `pd-namespace-baseline` | Generating | namespaces labelled `platform.demo/profile: workload` | ResourceQuota, LimitRange (defaults for containers that declare nothing) and a `default-deny` CiliumNetworkPolicy; kept in sync, regenerated within seconds if deleted |
 
@@ -85,20 +84,11 @@ Annotating a pod needs `update` on pods, i.e. the same trust level as exec, but 
 
 | Layer | How | What it proves |
 |---|---|---|
-| Unit tests | `kyverno test policies/tests` (70 cases: identity, image source, hardening, guardrails, mutation, sandbox). Render first: `helm template policies policies -f clusters/main/values/policies.yaml -s templates/<file>.yaml > policies/.rendered/<file>.yaml` | each rule passes good and rejects bad fixtures |
+| Unit tests | `kyverno test policies/tests` (identity, image source, hardening, guardrails, mutation). Render first: `helm template policies policies -f clusters/main/values/policies.yaml -s templates/<file>.yaml > policies/.rendered/<file>.yaml` | each rule passes good and rejects bad fixtures |
 | Rendered environments | `.github/scripts/policy-check.sh <dir with render-envs.py output>` (CI job *Kyverno policy tests*) | every workload/add-on that Argo CD would deploy satisfies the policies that can be evaluated offline; a chart change that admission would refuse fails the PR |
-| Live | `policies/tests/live/adversarial.sh` (30 cases, needs cluster-admin; dry-runs and impersonation, creates nothing) | the policies as deployed: identity theft, foreign/unpinned images, NodePort, foreign HTTPRoute, a non-admin editing CiliumNetworkPolicy, namespace Pod Security, the gVisor mutation and its opt-out, exec/debug with and without break-glass; each denial is asserted to come from the intended policy |
+| Live | `policies/tests/live/adversarial.sh` (28 cases, needs cluster-admin; dry-runs and impersonation, creates nothing) | the policies as deployed: identity theft, foreign/unpinned images, NodePort, foreign HTTPRoute, a non-admin editing CiliumNetworkPolicy, namespace Pod Security, exec/debug with and without break-glass; each denial is asserted to come from the intended policy |
 
 Offline tests cannot see the admission request, so `pd-protect-network-policy`, `pd-no-exec-without-break-glass` and signature checks are covered live only. In CI the offline evaluation skips policies with background scanning off.
-
-## gVisor sandbox
-
-`pd-sandbox-gvisor` (MutatingPolicy) adds `runtimeClassName: gvisor` to Pods created in namespaces labelled `platform.demo/sandbox=gvisor`. The label is set in **one** place: the namespace list in `../clusters/main/values/cluster-bootstrap.yaml` (`sandbox: true|false`); the RuntimeClass (`handler: runsc`) comes from the same chart, the `runsc` runtime from the node image (Terraform).
-
-- **Opt a namespace out:** `sandbox: false` there (the label disappears; running pods keep their runtime until restarted).
-- **Opt a pod out:** pod annotation `platform.demo/sandbox: disabled` (charts: `podAnnotations`). Pods that already name a `runtimeClassName`, use `hostNetwork`/`hostPID`/`hostIPC`, are privileged or mount a `hostPath` are skipped automatically: they cannot run in a user-space kernel.
-- **Fail-closed:** `failurePolicy: Fail`, so an unavailable Kyverno refuses pods in those namespaces instead of starting them unsandboxed (Kyverno itself runs in an unlabelled namespace, so there is no deadlock). Policy objects take a few seconds to become active after they are applied; the GitOps order (security layer before platform and workloads) makes that window harmless.
-- The Kyverno CLI cannot evaluate a namespace selector on a custom label offline, so `tests/sandbox` runs the policy without it (policy-check.sh strips it); the selector is part of the live suite.
 
 ## Who may sign an image
 

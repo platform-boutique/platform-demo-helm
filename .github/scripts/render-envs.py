@@ -162,9 +162,14 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
     for ns in shop_ns:
         if ns not in declared:
             error(f"namespace '{ns}' is not declared in {boot}")
-    labels = {tuple(sorted((k, str(v)) for k, v in declared[ns].items() if k != "name")) for ns in shop_ns if ns in declared}
+    # identical except the tenant, which must be the environment the namespace belongs to
+    labels = {tuple(sorted((k, str(v)) for k, v in declared[ns].items() if k not in ("name", "tenant"))) for ns in shop_ns if ns in declared}
     if len(labels) > 1:
         error(f"the shop namespaces do not carry the same labels in {boot}: {sorted(labels)}")
+    for env, namespaces in env_namespaces.items():
+        for ns in namespaces:
+            if ns in declared and declared[ns].get("tenant") != env:
+                error(f"{boot}: shop namespace '{ns}' belongs to environment {env} and must have tenant: {env}")
     for ns in shop_ns:
         n = declared.get(ns, {})
         if n and (n.get("podSecurity") != "restricted" or n.get("profile") != "workload"):
