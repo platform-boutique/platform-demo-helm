@@ -5,6 +5,7 @@ platform-common/          library chart (templates only): Deployment, StatefulSe
                           CiliumNetworkPolicy (networkPolicy.type), probes, security context helpers
 <service>/                10 Deployments + product-catalog-db / cart-redis StatefulSets (and, not enabled yet, 4 more services + 4 databases + kafka); thin charts over platform-common
 platform-gateway/         the two Istio gateways (prod, other: NodePort Services, TargetGroupBindings for the ALB, plain HTTP on 80) and the HTTPRoutes: shop (prod) + dev.shop + stage.shop, argocd, backstage, dex
+karpenter-nodes/          Karpenter NodePools and EC2NodeClasses of the prod and platform pools (the controller: gitops/layers/platform/)
 strimzi-kafka/            Kafka of one environment (Strimzi: KRaft, SCRAM over TLS, ACLs): Kafka, KafkaTopic, KafkaUser per service, secrets for the services; one add-on per environment (dev-kafka, stage-kafka, prod-kafka)
 cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno profile, tenant)
 istiod/                   vendored upstream istio/istiod 1.32.2 plus a hostNetwork switch (the other Istio charts come from the Istio repository, gitops/layers/mesh/)

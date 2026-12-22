@@ -37,9 +37,11 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: [ALL] }
             # Placement: the platform pool. Reloader is synced before Kyverno (wave 10 against 20), so the policy cannot set it.
+            # It also runs before Istio CNI (mesh layer), so it tolerates the nodes' startup taint (I-13).
             nodeSelector: { platform.demo/pool: platform }
             tolerations:
               - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+              - { key: cni.istio.io/not-ready, operator: Exists, effect: NoSchedule }
             priorityClassName: platform-low
             resources:
               requests: { cpu: 10m, memory: 32Mi }

@@ -154,3 +154,20 @@ metadata: { name: untenanted, namespace: kube-system, labels: { app.kubernetes.i
 spec:
   tolerations: [{ operator: Exists }]
   containers: [{ name: c, image: i }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: good-platform-startup, namespace: argocd, labels: { app.kubernetes.io/name: argocd-server } }
+spec:
+  tolerations:
+    - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+    - { key: cni.istio.io/not-ready, operator: Exists, effect: NoSchedule }
+  containers: [{ name: c, image: i }]
+---
+# a shop pod must wait for Istio CNI, or it is not captured by the mesh
+apiVersion: v1
+kind: Pod
+metadata: { name: bad-toleration-startup, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  tolerations: [{ key: cni.istio.io/not-ready, operator: Exists, effect: NoSchedule }]
+  containers: [{ name: c, image: i }]

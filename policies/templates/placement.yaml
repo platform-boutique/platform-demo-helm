@@ -56,7 +56,7 @@ spec:
 {{- $scope := ternary "platform" "workload" (eq $tenant "platform") }}
 {{- include "pd.vpol" (dict "root" $ "name" (ternary "placement" (printf "placement-%s" $tenant) (eq $tenant "platform")) "scopes" (list $scope)
   "title" (printf "Pods of tenant %s stay on their pool" $tenant)
-  "description" (printf "Pods in namespaces labelled platform.demo/tenant=%s may tolerate only the %s=%s taint and the node-condition taints, must not name a node, and may use only the priority classes %s." $tenant $pl.taintKey $t.pool (join ", " $classes))
+  "description" (printf "Pods in namespaces labelled platform.demo/tenant=%s may tolerate only the %s=%s taint, the node-condition taints%s, must not name a node, and may use only the priority classes %s." $tenant $pl.taintKey $t.pool (ternary (printf " and %s" (join ", " $t.tolerationKeys)) "" (not (empty $t.tolerationKeys))) (join ", " $classes))
   "rules" `- apiGroups: [""]
   apiVersions: ["v1"]
   operations: ["CREATE", "UPDATE"]
@@ -71,7 +71,7 @@ spec:
 - name: tolerationKeys
   expression: '%s'
 - name: classes
-  expression: '%s'` (quote $t.pool) (quote $pl.taintKey) (toJson $pl.tolerationKeys) (toJson $classes))
+  expression: '%s'` (quote $t.pool) (quote $pl.taintKey) (toJson (concat $pl.tolerationKeys ($t.tolerationKeys | default list))) (toJson $classes))
   "validations" `- expression: >-
     !has(object.spec.tolerations) || object.spec.tolerations.all(t,
       has(t.key) && (

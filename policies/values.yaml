@@ -146,6 +146,7 @@ protectedChanges:
 #   taintKey      key of the NoSchedule taint of the pool nodes; the value is the pool name. Keep in step with the node groups and
 #                 Karpenter NodePools (infra-terraform, ../karpenter)
 #   tolerationKeys  node-condition taints that tenants may tolerate (the API server adds the first two to every pod)
+#   tenants.<t>.tolerationKeys  further taints only this tenant may tolerate
 #   tenants.<t>.pool            node pool of the tenant (prod -> prod, stage and dev -> nonprod, platform -> platform)
 #   tenants.<t>.priorityClass   class of every pod unless it is one of the lower ones below
 #   tenants.<t>.lowPriorityClass, lowApps (app.kubernetes.io/name), lowNamespaces   the lower class and who gets it
@@ -177,6 +178,8 @@ placement:
       priorityClass: platform-high
       lowPriorityClass: platform-low
       lowNamespaces: [backstage, reloader, monitoring, prod-monitoring, stage-monitoring]
+      # Argo CD, External Secrets and Reloader run before Istio CNI is on the nodes (I-13). Shop tenants must wait for it.
+      tolerationKeys: [cni.istio.io/not-ready]
 
 # kubectl exec / attach / debug into workload pods is refused unless the pod carries this annotation set to "true".
 breakGlass:
