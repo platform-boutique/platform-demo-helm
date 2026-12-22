@@ -22,11 +22,11 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 
 | Layer / wave | Application | Project | What it is | Why here |
 |---|---|---|---|---|
-| bootstrap / 0 | `cluster-bootstrap` | `bootstrap` | Chart `cluster-bootstrap/` with `clusters/main/values/cluster-bootstrap.yaml`: every Namespace with its Pod Security, Kyverno-profile and tenant labels (wave -10) | Namespaces must exist, labelled, before secrets, policies or apps |
+| bootstrap / 0 | `cluster-bootstrap` | `bootstrap` | Chart `cluster-bootstrap/` with `clusters/main/values/cluster-bootstrap.yaml`: every Namespace with its Pod Security, Kyverno-profile and tenant labels (wave -10) and the PriorityClasses (-5) | Namespaces must exist, labelled, before secrets, policies or apps; the priority classes before the first pod that names one |
 | security / 0 | `external-secrets` | `secrets` | External Secrets Operator (chart 2.11.0) | CRDs and webhook first |
 | security / 10 | `external-secrets-config`, `reloader` | `secrets` | ClusterSecretStore + ExternalSecrets (`sso/dex-secrets`, `backstage/backstage-secrets`, `argocd/argocd-oidc`, `kyverno/dockerhub-read`, the shop's DB credentials, one per environment namespace), Reloader | An ExternalSecret is Healthy only once its Secret exists, so the next wave cannot start without them |
 | security / 20 | `kyverno` | `security` | Kyverno 1.19 (chart 3.9.1), 2 admission replicas on the host network | After `kyverno/dockerhub-read` exists ("Kyverno waits for it") |
-| security / 30 | `policies` | `security` | Chart `policies/` (enforcing: workload scope; reporting: platform scope) | Needs the Kyverno CRDs |
+| security / 30 | `policies` | `security` | Chart `policies/` (enforcing: workload scope; reporting: platform scope), incl. node placement by tenant | Needs the Kyverno CRDs |
 | platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system | Rules exist before the pods |
 | platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway`, `dex`, `backstage` (from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
 | platform / 20 | `argocd` | `platform-admin` | Argo CD managing itself from `argocd/values.yaml` (admin off, Dex SSO) | Last on purpose: `admin.enabled=false` is applied only after the `argocd-oidc` Secret exists and Dex was deployed |
@@ -34,7 +34,7 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 
 Generated Applications (ApplicationSets) cannot be ordered against each other - the controller creates them, a sync does not - so the shop's services and the add-ons rely on retries until their dependencies are up (as before).
 
-**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace only), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `platform` (namespaced add-on resources and the two ClusterRoles Dex/Backstage need; **no Namespace rights**), `workloads` (namespaced resources in the three shop namespaces only, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
+**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace and PriorityClass), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `platform` (namespaced add-on resources and the two ClusterRoles Dex/Backstage need; **no Namespace rights**), `workloads` (namespaced resources in the three shop namespaces only, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
 
 ## How to ...
 

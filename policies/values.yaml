@@ -132,6 +132,47 @@ protectedChanges:
     - system:masters
     - kubeadm:cluster-admins
 
+# Node placement (INFRA-PLAN NP-2, NP-3, NP-8). Every namespace carries platform.demo/tenant (cluster-bootstrap). Pods created in a
+# tenant's namespaces get the nodeSelector, the toleration and the priority class of that tenant; any other toleration, another
+# pool in the nodeSelector, a priority class of another tenant and spec.nodeName are refused (without that rule a tenant could tolerate
+# the prod taint and land on prod nodes). Namespaces that Kyverno's webhooks skip (kyverno, kube-system, istio-system, ...) are not
+# placed here: those charts carry their own nodeSelector, toleration and priorityClassName.
+#   poolLabel     node label that selects the pool (I-27: under node-restriction.kubernetes.io/, which a kubelet cannot set on itself)
+#   taintKey      key of the NoSchedule taint of the pool nodes; the value is the pool name. Keep in step with the node groups and
+#                 Karpenter NodePools (infra-terraform, ../karpenter)
+#   tolerationKeys  node-condition taints that tenants may tolerate (the API server adds the first two to every pod)
+#   tenants.<t>.pool            node pool of the tenant (prod -> prod, stage and dev -> nonprod, platform -> platform)
+#   tenants.<t>.priorityClass   class of every pod unless it is one of the lower ones below
+#   tenants.<t>.lowPriorityClass, lowApps (app.kubernetes.io/name), lowNamespaces   the lower class and who gets it
+# Classes are created by cluster-bootstrap (priorityClasses); CI fails when one is missing there.
+placement:
+  enabled: true
+  poolLabel: node-restriction.kubernetes.io/pool
+  taintKey: node-restriction.kubernetes.io/pool
+  tolerationKeys:
+    - node.kubernetes.io/not-ready
+    - node.kubernetes.io/unreachable
+    - node.kubernetes.io/memory-pressure
+    - node.kubernetes.io/disk-pressure
+    - node.kubernetes.io/pid-pressure
+  tenants:
+    prod:
+      pool: prod
+      priorityClass: prod-high
+      lowPriorityClass: prod-low
+      lowApps: [ad-service, recommendation-service, review-service, email-service]
+    stage:
+      pool: nonprod
+      priorityClass: nonprod-stage
+    dev:
+      pool: nonprod
+      priorityClass: nonprod-dev
+    platform:
+      pool: platform
+      priorityClass: platform-high
+      lowPriorityClass: platform-low
+      lowNamespaces: [backstage, reloader, monitoring, prod-monitoring, stage-monitoring]
+
 # kubectl exec / attach / debug into workload pods is refused unless the pod carries this annotation set to "true".
 breakGlass:
   annotation: platform.demo/break-glass

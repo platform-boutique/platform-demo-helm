@@ -1,4 +1,4 @@
-# Namespaces (labels decide Pod Security, the Kyverno profile and the tenant). Chart: cluster-bootstrap/, values:
+# Namespaces (labels decide Pod Security, the Kyverno profile and the tenant) and priority classes. Chart: cluster-bootstrap/, values:
 # clusters/main/values/cluster-bootstrap.yaml.
 # Terraform already provides: Cilium, EBS CSI, the default StorageClass gp3, CoreDNS, the argocd and external-secrets namespaces.
 # Nothing here creates those.

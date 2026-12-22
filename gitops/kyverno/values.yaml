@@ -1,6 +1,16 @@
 # Kyverno 1.19 (chart kyverno/kyverno 3.9.1). Used by gitops/layers/security/application-kyverno.yaml.
 # EKS profile: two admission replicas (one per node, PDB), one of the other controllers, small requests.
 
+# Placement (INFRA-PLAN 5.2): the platform pool. Kyverno's own namespace is skipped by its webhooks (below), so the policies in
+# policies/templates/placement.yaml never reach these pods: they carry their placement themselves. The values are the ones the policy
+# gives the platform tenant (policies/values.yaml `placement`); the class is created by cluster-bootstrap.
+global:
+  nodeSelector:
+    node-restriction.kubernetes.io/pool: platform
+  tolerations:
+    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: platform, effect: NoSchedule }
+  priorityClassName: platform-high
+
 # Only the admission, background and reports controllers are needed. Cleanup policies are not used yet.
 cleanupController:
   enabled: false
@@ -62,11 +72,13 @@ features:
     eventTypes: [PolicyApplied, PolicySkipped]
 
 config:
-  # Namespaces whose objects never reach Kyverno. These run the CNI and SPIRE: a Kyverno outage must not stop them
-  # (webhook deadlock), and they are not ours to police. argocd, backstage and sso are policed (report only), the shop namespaces (platform-demo, stage-platform-demo, dev-platform-demo) enforced.
+  # Namespaces whose objects never reach Kyverno: the CNI, the mesh node agents and the cluster controllers that must start and run even
+  # when Kyverno is down (webhook deadlock), and Kyverno itself. They are not ours to police and carry their own placement.
+  # istio-system: istiod, the CNI node agent and ztunnel (DaemonSets that tolerate every taint); karpenter: Karpenter, which creates the
+  # nodes Kyverno needs. The shop namespaces are enforced, argocd, backstage and sso are policed (report only).
   webhooks:
     namespaceSelector:
       matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: NotIn
-          values: [kube-system, kube-public, kube-node-lease, cilium-spire, cilium-secrets, kyverno]
+          values: [kube-system, kube-public, kube-node-lease, cilium-secrets, istio-system, karpenter, kyverno]

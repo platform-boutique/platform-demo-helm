@@ -1,0 +1,156 @@
+# Pods per tenant. Namespaces: platform-demo = prod, stage-platform-demo = stage, dev-platform-demo = dev, argocd and backstage = platform
+# (the tenant labels are given to the test in kyverno-test.yaml; the Kyverno CLI does not read them from Namespace objects).
+# --- mutation: what a pod gets ---
+apiVersion: v1
+kind: Pod
+metadata: { name: prod-frontend, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec: { containers: [{ name: c, image: i }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: prod-ads, namespace: platform-demo, labels: { app.kubernetes.io/name: ad-service } }
+spec: { containers: [{ name: c, image: i }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: stage-frontend, namespace: stage-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec: { containers: [{ name: c, image: i }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: dev-ads, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: ad-service } }
+spec: { containers: [{ name: c, image: i }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: platform-argocd, namespace: argocd, labels: { app.kubernetes.io/name: argocd-server } }
+spec: { containers: [{ name: c, image: i }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: platform-backstage, namespace: backstage, labels: { app.kubernetes.io/name: backstage } }
+spec: { containers: [{ name: c, image: i }] }
+---
+# the API server adds these two tolerations to every pod; they stay, the pool toleration is appended
+apiVersion: v1
+kind: Pod
+metadata: { name: prod-default-tolerations, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+  containers: [{ name: c, image: i }]
+---
+# already placed (a second pass of the mutation, or a chart that states it): nothing is added twice
+apiVersion: v1
+kind: Pod
+metadata: { name: prod-already-placed, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  priorityClassName: prod-high
+  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }]
+  containers: [{ name: c, image: i }]
+---
+# a class the pod names itself is kept (the validation decides whether it is allowed); other node selector entries stay
+apiVersion: v1
+kind: Pod
+metadata: { name: prod-own-class, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  priorityClassName: prod-low
+  nodeSelector: { topology.kubernetes.io/zone: eu-west-1a }
+  containers: [{ name: c, image: i }]
+---
+# a pod that selects another pool gets its own tenant's pool (the validation never sees the wrong one)
+apiVersion: v1
+kind: Pod
+metadata: { name: dev-wrong-pool, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  containers: [{ name: c, image: i }]
+---
+# --- validation: good pods (placed the way the mutation leaves them) ---
+apiVersion: v1
+kind: Pod
+metadata: { name: good-prod, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  nodeSelector: { node-restriction.kubernetes.io/pool: prod }
+  priorityClassName: prod-low
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }
+  containers: [{ name: c, image: i }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: good-unplaced, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec: { containers: [{ name: c, image: i }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: good-stage, namespace: stage-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  nodeSelector: { node-restriction.kubernetes.io/pool: nonprod }
+  priorityClassName: nonprod-stage
+  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Equal, value: nonprod, effect: NoSchedule }]
+  containers: [{ name: c, image: i }]
+---
+# --- validation: bad pods ---
+apiVersion: v1
+kind: Pod
+metadata: { name: bad-toleration-all, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  tolerations: [{ operator: Exists }]
+  containers: [{ name: c, image: i }]
+---
+# a dev pod tolerating the prod taint (prod is not nonprod)
+apiVersion: v1
+kind: Pod
+metadata: { name: bad-toleration-prod, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Equal, value: prod, effect: NoSchedule }]
+  containers: [{ name: c, image: i }]
+---
+# Exists on the pool key tolerates every pool
+apiVersion: v1
+kind: Pod
+metadata: { name: bad-toleration-exists, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  tolerations: [{ key: node-restriction.kubernetes.io/pool, operator: Exists }]
+  containers: [{ name: c, image: i }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: bad-toleration-other-key, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  tolerations: [{ key: node.cilium.io/agent-not-ready, operator: Exists, effect: NoSchedule }]
+  containers: [{ name: c, image: i }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: bad-node-name, namespace: platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  nodeName: ip-10-0-1-1.eu-west-1.compute.internal
+  containers: [{ name: c, image: i }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: bad-priority-system, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  priorityClassName: system-cluster-critical
+  containers: [{ name: c, image: i }]
+---
+# a prod class in a dev namespace
+apiVersion: v1
+kind: Pod
+metadata: { name: bad-priority-prod, namespace: dev-platform-demo, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  priorityClassName: prod-high
+  containers: [{ name: c, image: i }]
+---
+# a tenant that is not in the test values: no policy applies
+apiVersion: v1
+kind: Pod
+metadata: { name: untenanted, namespace: kube-system, labels: { app.kubernetes.io/name: coredns } }
+spec:
+  tolerations: [{ operator: Exists }]
+  containers: [{ name: c, image: i }]

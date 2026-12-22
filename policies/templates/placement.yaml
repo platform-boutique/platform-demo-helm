@@ -1,0 +1,91 @@
+{{- /*
+Node placement by tenant (values `placement`). Per tenant two policies, both selecting the namespaces by the label platform.demo/tenant:
+  pd-placement-<tenant>-mutate   MutatingPolicy: nodeSelector (overwrites a pool the pod chose), toleration and priorityClassName
+  pd-placement-<tenant>          ValidatingPolicy (the platform tenant: pd-placement, reporting only unless enforcePlatform): refuses
+                                 everything the mutation cannot correct (other tolerations, a foreign priority class, spec.nodeName)
+The mutation is fail-closed: the pool nodes are tainted, so a pod created without it would stay Pending for ever. Namespaces that
+Kyverno's webhooks skip never reach it (see gitops/kyverno/values.yaml).
+*/ -}}
+{{- if .Values.placement.enabled }}
+{{- $pl := .Values.placement }}
+{{- range $tenant, $t := $pl.tenants }}
+{{- $classes := compact (list $t.priorityClass $t.lowPriorityClass) }}
+{{- $low := list }}
+{{- if $t.lowApps }}{{ $low = append $low (printf "(has(object.metadata.labels) && 'app.kubernetes.io/name' in object.metadata.labels && object.metadata.labels['app.kubernetes.io/name'] in %s)" (toJson $t.lowApps)) }}{{ end }}
+{{- if $t.lowNamespaces }}{{ $low = append $low (printf "object.metadata.namespace in %s" (toJson $t.lowNamespaces)) }}{{ end }}
+{{- $tol := printf `{ "key": %s, "operator": "Equal", "value": %s, "effect": "NoSchedule" }` (quote $pl.taintKey) (quote $t.pool) }}
+{{- $classExpr := quote $t.priorityClass }}
+{{- if $low }}{{ $classExpr = printf "((%s) ? %s : %s)" (join " || " $low) (quote $t.lowPriorityClass) (quote $t.priorityClass) }}{{ end }}
+---
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: pd-placement-{{ $tenant }}-mutate
+  labels:
+    {{- include "pd.labels" $ | nindent 4 }}
+  annotations:
+    policies.kyverno.io/title: {{ printf "Pods of tenant %s run on the %s pool" $tenant $t.pool | quote }}
+    policies.kyverno.io/description: {{ printf "Sets nodeSelector %s=%s, the toleration of the taint %s=%s:NoSchedule and the priority class (%s) on pods in namespaces labelled %s=%s. A priority class the pod already names is kept (the validating policy refuses foreign ones); other tolerations and nodeSelector entries are kept." $pl.poolLabel $t.pool $pl.taintKey $t.pool (join ", " $classes) "platform.demo/tenant" $tenant | quote }}
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: IfNeeded
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform.demo/tenant: {{ $tenant | quote }}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          (has(object.spec.nodeSelector)
+            ? [JSONPatch{ op: "add", path: "/spec/nodeSelector/{{ $pl.poolLabel | replace "/" "~1" }}", value: {{ $t.pool | quote }} }]
+            : [JSONPatch{ op: "add", path: "/spec/nodeSelector", value: { {{ $pl.poolLabel | quote }}: {{ $t.pool | quote }} } }]) +
+          (has(object.spec.priorityClassName) ? [] : [JSONPatch{ op: "add", path: "/spec/priorityClassName", value: {{ $classExpr }} }]) +
+          (has(object.spec.tolerations)
+            ? (object.spec.tolerations.exists(t, has(t.key) && t.key == {{ $pl.taintKey | quote }} && has(t.value) && t.value == {{ $t.pool | quote }})
+                ? [] : [JSONPatch{ op: "add", path: "/spec/tolerations/-", value: {{ $tol }} }])
+            : [JSONPatch{ op: "add", path: "/spec/tolerations", value: [{{ $tol }}] }])
+{{- $scope := ternary "platform" "workload" (eq $tenant "platform") }}
+{{- include "pd.vpol" (dict "root" $ "name" (ternary "placement" (printf "placement-%s" $tenant) (eq $tenant "platform")) "scopes" (list $scope)
+  "title" (printf "Pods of tenant %s stay on their pool" $tenant)
+  "description" (printf "Pods in namespaces labelled platform.demo/tenant=%s may tolerate only the %s=%s taint and the node-condition taints, must not name a node, and may use only the priority classes %s." $tenant $pl.taintKey $t.pool (join ", " $classes))
+  "rules" `- apiGroups: [""]
+  apiVersions: ["v1"]
+  operations: ["CREATE", "UPDATE"]
+  resources: ["pods"]`
+  "nsSelector" (printf `namespaceSelector:
+  matchLabels:
+    platform.demo/tenant: %s` (quote $tenant))
+  "variables" (printf `- name: pool
+  expression: '%s'
+- name: taintKey
+  expression: '%s'
+- name: tolerationKeys
+  expression: '%s'
+- name: classes
+  expression: '%s'` (quote $t.pool) (quote $pl.taintKey) (toJson $pl.tolerationKeys) (toJson $classes))
+  "validations" `- expression: >-
+    !has(object.spec.tolerations) || object.spec.tolerations.all(t,
+      has(t.key) && (
+        (t.key == variables.taintKey && has(t.value) && t.value == variables.pool && (!has(t.operator) || t.operator == 'Equal')) ||
+        t.key in variables.tolerationKeys))
+  message: >-
+    only the toleration of the tenant's own pool and the node-condition tolerations are allowed (a toleration of another pool or one
+    without a key would let the pod onto other nodes)
+- expression: >-
+    !has(object.spec.nodeName) || object.spec.nodeName == ''
+  message: spec.nodeName is not allowed (it skips the scheduler and with it the node taints)
+- expression: >-
+    !has(object.spec.priorityClassName) || object.spec.priorityClassName in variables.classes
+  messageExpression: >-
+    'priority class ' + object.spec.priorityClassName + ' is not allowed here; allowed: ' + variables.classes.join(', ')`) }}
+{{- end }}
+{{- end }}

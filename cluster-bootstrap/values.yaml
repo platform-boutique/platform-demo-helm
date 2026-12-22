@@ -11,3 +11,13 @@
 # Every namespace carries Prune=false,Delete=false: removing an entry (or switching off a layer) must never delete a namespace and with
 # it a PersistentVolumeClaim. Namespaces Terraform already created (argocd, external-secrets) are simply adopted: Argo CD adds the labels.
 namespaces: []
+
+# PriorityClasses (INFRA-PLAN NP-8). They only matter inside one node pool: pools do not share nodes. Kyverno sets the class of a pod from
+# its tenant (policies/ values `placement`); every name used there must be listed here (CI checks it). Created in wave -5, after the
+# namespaces and before anything that names a class. Higher value = scheduled first and may preempt a lower class on the same node.
+#   prod      prod-high: gateway, waypoint, frontend, catalog, cart, currency, shipping, checkout, payment, inventory, order, user, Kafka
+#             prod-low: ads, recommendations, reviews, email
+#   nonprod   stage above dev
+#   platform  platform-high: CoreDNS, Karpenter, istiod, Kyverno, Argo CD, External Secrets, gateway, Strimzi, metrics-server
+#             platform-low: observability, Backstage
+priorityClasses: []

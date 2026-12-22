@@ -180,6 +180,17 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
         if ns not in policies.get("scopes", {}).get("workload", []):
             error(f"namespace '{ns}' is missing from scopes.workload of the policies (policies/values.yaml): it would get no policy")
 
+    # placement: the tenant of every namespace is known to the policies, and every priority class they set is created by cluster-bootstrap
+    tenants = policies.get("placement", {}).get("tenants", {})
+    for n in declared.values():
+        if n.get("tenant") and n["tenant"] not in tenants:
+            error(f"{boot}: namespace '{n['name']}' has tenant '{n['tenant']}', which is not in placement.tenants of the policies (policies/values.yaml)")
+    created = {c["name"] for c in (load(boot) or {}).get("priorityClasses", [])}
+    for tenant, cfg in tenants.items():
+        for key in ("priorityClass", "lowPriorityClass"):
+            if cfg.get(key) and cfg[key] not in created:
+                error(f"placement.tenants.{tenant}.{key} '{cfg[key]}' (policies/values.yaml) is not in priorityClasses of {boot}")
+
     esc = chart_values("external-secrets-config", cluster)
     for ns in shop_ns:
         if ns not in esc.get("allowedNamespaces", []):

@@ -24,3 +24,13 @@ namespaces:
   - { name: platform-demo, podSecurity: restricted, profile: workload, tenant: prod }
   - { name: stage-platform-demo, podSecurity: restricted, profile: workload, tenant: stage }
   - { name: dev-platform-demo, podSecurity: restricted, profile: workload, tenant: dev }
+
+# Priority classes per node pool (see cluster-bootstrap/values.yaml). The names are used by policies/ (values `placement`) and by the
+# charts of the components that Kyverno does not place (Kyverno itself, External Secrets, Reloader, metrics-server).
+priorityClasses:
+  - { name: prod-high, value: 1000, description: "prod pool: gateway, waypoint and the services on the order path, Kafka" }
+  - { name: prod-low, value: 500, description: "prod pool: ads, recommendations, reviews, email" }
+  - { name: nonprod-stage, value: 1000, description: "nonprod pool: stage, above dev" }
+  - { name: nonprod-dev, value: 500, description: "nonprod pool: dev" }
+  - { name: platform-high, value: 1000, description: "platform pool: DNS, Karpenter, istiod, Kyverno, Argo CD, External Secrets, gateway, Strimzi, metrics-server" }
+  - { name: platform-low, value: 500, description: "platform pool: observability and Backstage" }

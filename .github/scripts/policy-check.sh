@@ -10,7 +10,7 @@ cluster_values=clusters/main/values/policies.yaml   # the policies are cluster-w
 out=policies/.rendered
 rm -rf "$out"; mkdir -p "$out"
 
-for t in identity images hardening guardrails mutation; do
+for t in identity images hardening guardrails mutation placement; do
   helm template policies policies -f "$cluster_values" -s "templates/$t.yaml" > "$out/$t.yaml"
 done
 

@@ -1,0 +1,14 @@
+{{- range .Values.priorityClasses }}
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ .name }}
+  labels:
+    app.kubernetes.io/part-of: platform-demo
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+value: {{ .value }}
+globalDefault: false
+description: {{ .description | quote }}
+{{- end }}
