@@ -1,4 +1,4 @@
-# First layer: namespaces, RuntimeClass, and the one-off Job that restarts Cilium once SPIRE runs.
+# First layer: the namespaces and the priority classes.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -7,17 +7,11 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
 spec:
-  description: Namespaces, the gVisor RuntimeClass and the SPIRE/Cilium restart Job. Source is this repository only.
+  description: Namespaces with their labels and the PriorityClasses. Source is this repository only.
   sourceRepos:
     - https://github.com/platform-boutique/platform-demo-helm.git
   destinations:
-    - { name: in-cluster, namespace: kube-system }      # the Job, its ServiceAccount, the Role on cilium / cilium-operator
-    - { name: in-cluster, namespace: cilium-spire }     # the Role that lets the Job watch spire-server / spire-agent
+    - { name: in-cluster, namespace: kube-system }      # where the Application's release lives; the chart has no namespaced objects
   clusterResourceWhitelist:
     - { group: "", kind: Namespace }
-    - { group: node.k8s.io, kind: RuntimeClass }
-  namespaceResourceWhitelist:
-    - { group: batch, kind: Job }
-    - { group: "", kind: ServiceAccount }
-    - { group: rbac.authorization.k8s.io, kind: Role }
-    - { group: rbac.authorization.k8s.io, kind: RoleBinding }
+    - { group: scheduling.k8s.io, kind: PriorityClass }

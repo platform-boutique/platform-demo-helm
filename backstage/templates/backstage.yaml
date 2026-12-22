@@ -38,9 +38,6 @@ spec:
         checksum/overlay: {{ toYaml . | sha256sum | trunc 16 | quote }}
         {{- end }}
     spec:
-      {{- with .Values.runtimeClassName }}
-      runtimeClassName: {{ . }}
-      {{- end }}
       serviceAccountName: backstage
       # The Kubernetes plugin reads the cluster with this ServiceAccount's token (read-only ClusterRole in rbac.yaml).
       automountServiceAccountToken: true

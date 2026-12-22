@@ -1,8 +1,7 @@
 apiVersion: v2
 name: cluster-bootstrap
 description: >-
-  First layer of the GitOps tree: the namespaces (with their Pod Security, workload-profile and gVisor labels), the RuntimeClass `gvisor`
-  and the one-off Job that restarts Cilium once SPIRE is up (mutual authentication). Everything else waits for this.
+  First layer of the GitOps tree: the namespaces with their Pod Security, workload-profile and tenant labels, and the PriorityClasses. Everything else waits for this.
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "1.0"

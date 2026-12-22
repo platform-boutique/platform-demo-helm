@@ -14,6 +14,7 @@ All policies use the CEL policy types of `policies.kyverno.io/v1` (`ValidatingPo
 | Traffic is exposed or opened around the Gateway and the network policies. | `pd-restrict-service-types`, `pd-restrict-route-hostnames`, `pd-protect-network-policy` |
 | Someone runs `kubectl exec` in a workload without it being deliberate. | `pd-no-exec-without-break-glass` |
 | Pod Security is switched off for a namespace. | `pd-namespace-pod-security` |
+| A tenant adds a toleration and lands on prod nodes, or takes a priority class that preempts another tenant. | `pd-placement-<tenant>` |
 | A new namespace has no quota, no defaults and no default-deny. | `pd-namespace-baseline` (generated) |
 
 ## Catalog
@@ -36,7 +37,8 @@ Scope **workload** = the three shop namespaces `platform-demo` (prod), `stage-pl
 | `pd-namespace-pod-security` | Validating | cluster | workload namespaces (and any namespace labelled `platform.demo/profile: workload`) must enforce Pod Security `restricted`; platform namespaces at least `baseline` |
 | `pd-default-no-api-token` | Mutating | workload | sets `automountServiceAccountToken: false` when the pod says nothing |
 | `pd-default-seccomp-workload/-platform` | Mutating | both | sets `seccompProfile: RuntimeDefault` when unset |
-| `pd-sandbox-gvisor` | Mutating | namespaces labelled `platform.demo/sandbox=gvisor` | sets `runtimeClassName: gvisor` (see below); `failurePolicy: Fail` |
+| `pd-placement-<tenant>-mutate` (prod, stage, dev, platform) | Mutating | namespaces labelled `platform.demo/tenant=<tenant>` | node pool, toleration and priority class of the tenant (see Node placement); `failurePolicy: Fail` |
+| `pd-placement-<tenant>` (platform: `pd-placement`) | Validating | same | only the pool's toleration and the node-condition tolerations, no `spec.nodeName`, only the tenant's priority classes |
 | `pd-backstage-kubernetes-id` | Mutating | workload | copies `app.kubernetes.io/name` into `backstage.io/kubernetes-id` (the Backstage Kubernetes plugin's selector) |
 | `pd-namespace-baseline` | Generating | namespaces labelled `platform.demo/profile: workload` | ResourceQuota, LimitRange (defaults for containers that declare nothing) and a `default-deny` CiliumNetworkPolicy; kept in sync, regenerated within seconds if deleted |
 
@@ -58,7 +60,7 @@ Mutations only touch Pods (autogen off), so Deployments stay exactly as rendered
 3. Fix real findings in the charts; add a `PolicyException` only for knowing, documented deviations.
 4. Flip to `Deny`, run the live suite (below), merge.
 
-Failure policy is derived from the action: `Fail` when a policy can deny, `Ignore` while auditing, so auditing can never block admission. Webhooks skip `kube-system`, `kube-public`, `kube-node-lease`, `cilium-spire`, `cilium-secrets` and `kyverno` (`../gitops/kyverno/values.yaml`): a Kyverno outage must never stop the CNI or SPIRE.
+Failure policy is derived from the action: `Fail` when a policy can deny, `Ignore` while auditing, so auditing can never block admission. Webhooks skip `kube-system`, `kube-public`, `kube-node-lease`, `cilium-secrets`, `istio-system`, `karpenter` and `kyverno` (`../gitops/kyverno/values.yaml`): a Kyverno outage must never stop the CNI, the mesh node agents or Karpenter. Those charts therefore carry their own node placement (see Node placement).
 
 ## Exceptions
 
@@ -85,20 +87,22 @@ Annotating a pod needs `update` on pods, i.e. the same trust level as exec, but 
 
 | Layer | How | What it proves |
 |---|---|---|
-| Unit tests | `kyverno test policies/tests` (70 cases: identity, image source, hardening, guardrails, mutation, sandbox). Render first: `helm template policies policies -f clusters/main/values/policies.yaml -s templates/<file>.yaml > policies/.rendered/<file>.yaml` | each rule passes good and rejects bad fixtures |
+| Unit tests | `kyverno test policies/tests` (identity, image source, hardening, guardrails, mutation, placement). Render first: `helm template policies policies -f clusters/main/values/policies.yaml -s templates/<file>.yaml > policies/.rendered/<file>.yaml` | each rule passes good and rejects bad fixtures |
 | Rendered environments | `.github/scripts/policy-check.sh <dir with render-envs.py output>` (CI job *Kyverno policy tests*) | every workload/add-on that Argo CD would deploy satisfies the policies that can be evaluated offline; a chart change that admission would refuse fails the PR |
-| Live | `policies/tests/live/adversarial.sh` (30 cases, needs cluster-admin; dry-runs and impersonation, creates nothing) | the policies as deployed: identity theft, foreign/unpinned images, NodePort, foreign HTTPRoute, a non-admin editing CiliumNetworkPolicy, namespace Pod Security, the gVisor mutation and its opt-out, exec/debug with and without break-glass; each denial is asserted to come from the intended policy |
+| Live | `policies/tests/live/adversarial.sh` (32 cases, needs cluster-admin; dry-runs and impersonation, creates nothing) | the policies as deployed: identity theft, foreign/unpinned images, NodePort, foreign HTTPRoute, a non-admin editing CiliumNetworkPolicy, namespace Pod Security, node placement, exec/debug with and without break-glass; each denial is asserted to come from the intended policy |
 
 Offline tests cannot see the admission request, so `pd-protect-network-policy`, `pd-no-exec-without-break-glass` and signature checks are covered live only. In CI the offline evaluation skips policies with background scanning off.
 
-## gVisor sandbox
+## Node placement
 
-`pd-sandbox-gvisor` (MutatingPolicy) adds `runtimeClassName: gvisor` to Pods created in namespaces labelled `platform.demo/sandbox=gvisor`. The label is set in **one** place: the namespace list in `../clusters/main/values/cluster-bootstrap.yaml` (`sandbox: true|false`); the RuntimeClass (`handler: runsc`) comes from the same chart, the `runsc` runtime from the node image (Terraform).
+INFRA-PLAN NP-2, NP-3, NP-8. The nodes of a pool carry the label `node-restriction.kubernetes.io/pool=<pool>` and a `NoSchedule` taint with the same key and value (pools `prod`, `nonprod`, `platform`; Terraform node groups and Karpenter NodePools). Every namespace has the label `platform.demo/tenant` (`prod`, `stage`, `dev`, `platform`), set in the namespace list of `cluster-bootstrap`. The values `placement` in `values.yaml` map each tenant to a pool and to its priority classes; per tenant one MutatingPolicy and one ValidatingPolicy are generated (`templates/placement.yaml`).
 
-- **Opt a namespace out:** `sandbox: false` there (the label disappears; running pods keep their runtime until restarted).
-- **Opt a pod out:** pod annotation `platform.demo/sandbox: disabled` (charts: `podAnnotations`). Pods that already name a `runtimeClassName`, use `hostNetwork`/`hostPID`/`hostIPC`, are privileged or mount a `hostPath` are skipped automatically: they cannot run in a user-space kernel.
-- **Fail-closed:** `failurePolicy: Fail`, so an unavailable Kyverno refuses pods in those namespaces instead of starting them unsandboxed (Kyverno itself runs in an unlabelled namespace, so there is no deadlock). Policy objects take a few seconds to become active after they are applied; the GitOps order (security layer before platform and workloads) makes that window harmless.
-- The Kyverno CLI cannot evaluate a namespace selector on a custom label offline, so `tests/sandbox` runs the policy without it (policy-check.sh strips it); the selector is part of the live suite.
+- **Mutation** (on pod creation): `nodeSelector` of the tenant's pool (overwrites a pool the pod picked), the pool toleration (other tolerations stay), `priorityClassName` unless the pod names one. Prod has a lower class for `ad-service`, `recommendation-service`, `review-service` and `email-service`; the platform tenant for `backstage`, `reloader` and the monitoring namespaces. Idempotent. `failurePolicy: Fail`: the pool nodes are tainted, so a pod created without the mutation would stay Pending for ever.
+- **Validation**: a toleration that is neither the tenant's pool toleration nor a node-condition one (`tolerationKeys`) is refused (this includes a toleration without a key, which tolerates everything, and `Exists` on the pool key); so are `spec.nodeName` (skips the scheduler and the taints) and a priority class that is not the tenant's. The platform tenant is only reported unless `enforcePlatform: true`, like the other platform checks.
+- **The tenant label is what the policies trust.** Unlike the other policies they select by label, because the namespace list is generated from it (INFRA-PLAN 5.3.2). Changing a namespace label needs rights tenants do not have; Argo CD (project `bootstrap`) and admins set it. A namespace without the label is not placed: its pods stay Pending.
+- **What is not placed by these policies**: namespaces the webhooks skip (`kube-system`, `kyverno`, `istio-system`, `karpenter`, ...) and everything installed before Kyverno (External Secrets, Reloader). Their charts set `nodeSelector`, `tolerations` and `priorityClassName` themselves (`gitops/kyverno/values.yaml`, `gitops/layers/security/application-external-secrets.yaml`, `application-reloader.yaml`, `gitops/layers/platform/application-metrics-server.yaml`); DaemonSets that must run on every node (Alloy, in a platform namespace) need an exception.
+- The priority classes are created by `cluster-bootstrap` (`priorityClasses`); `render-envs.py` fails when `placement` names one that is missing, or a namespace has a tenant that `placement` does not know.
+- Tests: `tests/placement` (the Kyverno CLI test gets the namespace labels from its `values`, it does not read them from Namespace objects); live: `tests/live/adversarial.sh`.
 
 ## Who may sign an image
 

@@ -5,7 +5,7 @@ usage: inject-namespaces.py <rendered-dir> <out.yaml>     (run from the reposito
 
 `helm template -n <ns>` does not write metadata.namespace, Argo CD does it at sync time. This adds it (using the namespace
 from envs/<env>/workloads.yaml and clusters/<cluster>/addons.yaml). The Namespace objects, with the labels that decide Pod Security,
-the workload profile and the sandbox, come from the rendered cluster-bootstrap chart (clusters/<cluster>/values/cluster-bootstrap.yaml),
+the workload profile and the tenant, come from the rendered cluster-bootstrap chart (clusters/<cluster>/values/cluster-bootstrap.yaml),
 the only place that creates namespaces: so namespace selectors and the namespace policy are evaluated offline against the real labels.
 An app whose namespace is not declared there fails the check (the ApplicationSets do not create namespaces).
 
@@ -19,7 +19,7 @@ import sys
 import yaml
 
 rendered, out = sys.argv[1], sys.argv[2]
-CLUSTER_SCOPED = {"Namespace", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition", "CiliumClusterwideNetworkPolicy", "RuntimeClass"}
+CLUSTER_SCOPED = {"Namespace", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition", "CiliumClusterwideNetworkPolicy"}
 
 app_info = {}  # file name -> (where, namespace)
 for path in sorted(glob.glob("envs/*/workloads.yaml")):

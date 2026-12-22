@@ -1,0 +1,25 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: { name: placement }
+# The policies select namespaces by the label platform.demo/tenant. The CLI does not read labels from Namespace objects; they are given here.
+policies: [../../.rendered/placement.yaml]
+resources: [resources.yaml]
+values:
+  namespaceSelector:
+    - { name: platform-demo, labels: { platform.demo/tenant: prod } }
+    - { name: stage-platform-demo, labels: { platform.demo/tenant: stage } }
+    - { name: dev-platform-demo, labels: { platform.demo/tenant: dev } }
+    - { name: argocd, labels: { platform.demo/tenant: platform } }
+    - { name: backstage, labels: { platform.demo/tenant: platform } }
+results:
+  # mutation: nodeSelector, toleration and priority class of the tenant; the low class for ads and Backstage
+  - { policy: pd-placement-prod-mutate, isMutatingPolicy: true, kind: Pod, resources: [prod-frontend, prod-ads, prod-default-tolerations, prod-already-placed, prod-own-class], patchedResources: patched.yaml, result: pass }
+  - { policy: pd-placement-stage-mutate, isMutatingPolicy: true, kind: Pod, resources: [stage-frontend], patchedResources: patched.yaml, result: pass }
+  - { policy: pd-placement-dev-mutate, isMutatingPolicy: true, kind: Pod, resources: [dev-ads, dev-wrong-pool], patchedResources: patched.yaml, result: pass }
+  - { policy: pd-placement-platform-mutate, isMutatingPolicy: true, kind: Pod, resources: [platform-argocd, platform-backstage], patchedResources: patched.yaml, result: pass }
+  # validation: placed pods pass, an unplaced pod passes (the mutation comes first at admission)
+  - { policy: pd-placement-prod, kind: Pod, resources: [good-prod, good-unplaced], result: pass }
+  - { policy: pd-placement-stage, kind: Pod, resources: [good-stage], result: pass }
+  # validation: everything that would leave the pool, or take a class that is not the tenant's, fails
+  - { policy: pd-placement-dev, kind: Pod, resources: [bad-toleration-all, bad-toleration-prod, bad-toleration-exists, bad-priority-system, bad-priority-prod], result: fail }
+  - { policy: pd-placement-prod, kind: Pod, resources: [bad-toleration-other-key, bad-node-name], result: fail }

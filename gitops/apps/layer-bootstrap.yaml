@@ -1,4 +1,4 @@
-# Layer "bootstrap": namespaces and their labels, the gVisor RuntimeClass, and the one-off Job that restarts Cilium after SPIRE is up.
+# Layer "bootstrap": the namespaces with their labels and the priority classes.
 # Sync wave 0 of platform-root: Argo CD syncs the layer, then waits until every Application in it is Healthy before it starts the
 # next wave. Deleting this file (or the layer's directory contents) removes the layer and, through the finalizer, everything in it.
 apiVersion: argoproj.io/v1alpha1

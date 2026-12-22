@@ -162,9 +162,14 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
     for ns in shop_ns:
         if ns not in declared:
             error(f"namespace '{ns}' is not declared in {boot}")
-    labels = {tuple(sorted((k, str(v)) for k, v in declared[ns].items() if k != "name")) for ns in shop_ns if ns in declared}
+    # identical except the tenant, which must be the environment the namespace belongs to
+    labels = {tuple(sorted((k, str(v)) for k, v in declared[ns].items() if k not in ("name", "tenant"))) for ns in shop_ns if ns in declared}
     if len(labels) > 1:
         error(f"the shop namespaces do not carry the same labels in {boot}: {sorted(labels)}")
+    for env, namespaces in env_namespaces.items():
+        for ns in namespaces:
+            if ns in declared and declared[ns].get("tenant") != env:
+                error(f"{boot}: shop namespace '{ns}' belongs to environment {env} and must have tenant: {env}")
     for ns in shop_ns:
         n = declared.get(ns, {})
         if n and (n.get("podSecurity") != "restricted" or n.get("profile") != "workload"):
@@ -174,6 +179,17 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
     for ns in shop_ns:
         if ns not in policies.get("scopes", {}).get("workload", []):
             error(f"namespace '{ns}' is missing from scopes.workload of the policies (policies/values.yaml): it would get no policy")
+
+    # placement: the tenant of every namespace is known to the policies, and every priority class they set is created by cluster-bootstrap
+    tenants = policies.get("placement", {}).get("tenants", {})
+    for n in declared.values():
+        if n.get("tenant") and n["tenant"] not in tenants:
+            error(f"{boot}: namespace '{n['name']}' has tenant '{n['tenant']}', which is not in placement.tenants of the policies (policies/values.yaml)")
+    created = {c["name"] for c in (load(boot) or {}).get("priorityClasses", [])}
+    for tenant, cfg in tenants.items():
+        for key in ("priorityClass", "lowPriorityClass"):
+            if cfg.get(key) and cfg[key] not in created:
+                error(f"placement.tenants.{tenant}.{key} '{cfg[key]}' (policies/values.yaml) is not in priorityClasses of {boot}")
 
     esc = chart_values("external-secrets-config", cluster)
     for ns in shop_ns:

@@ -1,30 +1,36 @@
 # Namespaces of the cluster `main` and their labels (see cluster-bootstrap/values.yaml for the meaning of each field).
-# This is the ONE place that decides Pod Security, the Kyverno workload profile and the gVisor sandbox per namespace.
+# This is the ONE place that decides Pod Security, the Kyverno workload profile and the tenant per namespace.
 #
-# gVisor (sandbox: true) is on where the pods are ordinary application pods, off where it cannot or should not be:
-#   platform-demo, dev-platform-demo, stage-platform-demo
-#                   YES  the shop, one namespace per environment (prod keeps the original name); includes the PostgreSQL StatefulSet (EBS volume)
-#                        and Redis - see gitops/README.md "gVisor" for the risks. All three carry exactly the same labels.
-#   backstage, sso  YES  Node.js portal and Dex: plain TCP clients/servers, no host access
-#   argocd          NO   the repo-server forks helm/git/kustomize (syscall-heavy, slow in a user-space kernel) and Argo CD is the way to recover everything else
-#   kyverno         NO   admission webhooks run on the host network (EKS control plane cannot reach pod IPs over the overlay); host-network pods cannot be sandboxed
-#   external-secrets NO  its webhook runs on the host network for the same reason
-#   reloader        NO   cluster-wide controller; keep the secret-rotation path simple (switch on once the sandbox has proven itself)
-#   gateway-system  NO   no pods (the Gateway runs in cilium-envoy on the host network, in kube-system)
-# kube-system and cilium-spire are not listed: they belong to Terraform/Cilium and use host networking, privileged pods and hostPath.
+# Tenants (INFRA-PLAN 5.3): prod, stage, dev (the shop environments) and platform. The tenant decides the node pool of the pods
+# (prod -> prod, stage and dev -> nonprod, platform -> platform; policies/ values `placement`).
+#   platform-demo, stage-platform-demo, dev-platform-demo   the shop, one namespace per environment (prod keeps the original name)
+#   everything else                                         tenant platform
+# kube-system and the other namespaces of Terraform/Cilium are not listed: they use host networking, privileged pods and hostPath.
+# The shop namespaces move to `<env>-<app>` with the rest of the tenancy work (INFRA-PLAN P3-06); the system namespaces of Istio,
+# Karpenter and the Load Balancer Controller are added by their own charts' tasks.
 namespaces:
   # created by Terraform, adopted here
-  - { name: argocd, podSecurity: baseline, sandbox: false }
-  - { name: external-secrets, podSecurity: privileged, sandbox: false }   # Terraform labels it baseline; the webhook runs with hostNetwork, which baseline forbids
+  - { name: argocd, podSecurity: baseline, tenant: platform }
+  - { name: external-secrets, podSecurity: privileged, tenant: platform }   # Terraform labels it baseline; the webhook runs with hostNetwork, which baseline forbids
   # security layer
-  - { name: kyverno, sandbox: false }              # admission controller with hostNetwork
-  - { name: reloader, podSecurity: baseline, sandbox: false }
+  - { name: kyverno, tenant: platform }              # admission controller with hostNetwork
+  - { name: reloader, podSecurity: baseline, tenant: platform }
   # platform layer
-  - { name: gateway-system, podSecurity: baseline, sandbox: false }
-  - { name: sso, podSecurity: baseline, sandbox: true }
-  - { name: backstage, podSecurity: baseline, sandbox: true }
+  - { name: gateway-system, podSecurity: baseline, tenant: platform }
+  - { name: sso, podSecurity: baseline, tenant: platform }
+  - { name: backstage, podSecurity: baseline, tenant: platform }
   # workloads layer (the shop, one namespace per environment: envs/<env>/workloads.yaml). Every namespace named there must be listed here,
   # and in policies (scopes.workload), external-secrets-config (allowedNamespaces, shop.environments) and the AppProjects: CI checks all of it.
-  - { name: platform-demo, podSecurity: restricted, profile: workload, sandbox: true }          # prod
-  - { name: stage-platform-demo, podSecurity: restricted, profile: workload, sandbox: true }
-  - { name: dev-platform-demo, podSecurity: restricted, profile: workload, sandbox: true }
+  - { name: platform-demo, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: stage-platform-demo, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: dev-platform-demo, podSecurity: restricted, profile: workload, tenant: dev }
+
+# Priority classes per node pool (see cluster-bootstrap/values.yaml). The names are used by policies/ (values `placement`) and by the
+# charts of the components that Kyverno does not place (Kyverno itself, External Secrets, Reloader, metrics-server).
+priorityClasses:
+  - { name: prod-high, value: 1000, description: "prod pool: gateway, waypoint and the services on the order path, Kafka" }
+  - { name: prod-low, value: 500, description: "prod pool: ads, recommendations, reviews, email" }
+  - { name: nonprod-stage, value: 1000, description: "nonprod pool: stage, above dev" }
+  - { name: nonprod-dev, value: 500, description: "nonprod pool: dev" }
+  - { name: platform-high, value: 1000, description: "platform pool: DNS, Karpenter, istiod, Kyverno, Argo CD, External Secrets, gateway, Strimzi, metrics-server" }
+  - { name: platform-low, value: 500, description: "platform pool: observability and Backstage" }

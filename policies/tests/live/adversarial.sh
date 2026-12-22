@@ -94,12 +94,12 @@ chk "workload namespace without Pod Security 'restricted'"      deny  "$(kubectl
 chk "remove the Pod Security label from $NS"                    deny  "$(kubectl label ns "$NS" pod-security.kubernetes.io/enforce- --dry-run=server 2>&1)" "pd-namespace-pod-security"
 chk "ordinary label change on argocd (must stay possible)"      allow "$(kubectl label ns argocd pd-test=1 --overwrite --dry-run=server 2>&1)"
 
-echo "== gVisor sandbox (mutation by namespace label platform.demo/sandbox=gvisor)"
-rc() { grep -o 'runtimeClassName: [a-z]*' <<<"$1" | head -1; }  # server-side dry-run echoes the mutated pod with -o yaml
-SB=$(pod sb1 checkout-service checkout-service "$GOOD" | kubectl apply --dry-run=server -o yaml -f - 2>&1)
-chk "pod in a labelled namespace gets runtimeClassName gvisor"  allow "$([ "$(rc "$SB")" = "runtimeClassName: gvisor" ] && echo ok || echo "got: $(rc "$SB") $(head -c 120 <<<"$SB")")"
-SB=$(pod sb2 checkout-service checkout-service "$GOOD" | sed 's/^metadata: {/metadata: { annotations: { platform.demo\/sandbox: disabled },/' | kubectl apply --dry-run=server -o yaml -f - 2>&1)
-chk "opt-out annotation keeps the pod out of the sandbox"       allow "$([ -z "$(rc "$SB")" ] && echo ok || echo "got: $(rc "$SB")")"
+echo "== node placement (mutation and validation by namespace label platform.demo/tenant)"
+PL=$(pod pl1 checkout-service checkout-service "$GOOD" | kubectl apply --dry-run=server -o yaml -f - 2>&1)  # server-side dry-run echoes the mutated pod
+chk "pod gets its tenant's node pool and a priority class"      allow "$(grep -q 'node-restriction.kubernetes.io/pool: ' <<<"$PL" && grep -q 'priorityClassName: ' <<<"$PL" && echo ok || echo "got: $(head -c 200 <<<"$PL")")"
+chk "toleration of everything (operator Exists, no key)"        deny  "$(pod pl2 checkout-service checkout-service "$GOOD" | sed 's/^spec:$/spec:\n  tolerations: [{ operator: Exists }]/' | dry)" "pd-placement"
+chk "spec.nodeName (skips the scheduler and the taints)"        deny  "$(pod pl3 checkout-service checkout-service "$GOOD" | sed 's/^spec:$/spec:\n  nodeName: ip-10-0-0-1.ec2.internal/' | dry)" "pd-placement"
+chk "priority class of the platform (system-cluster-critical)"  deny  "$(pod pl4 checkout-service checkout-service "$GOOD" | sed 's/^spec:$/spec:\n  priorityClassName: system-cluster-critical/' | dry)" "pd-placement"
 
 echo "== break-glass (exec / attach / debug)"
 POD=cart-redis-0

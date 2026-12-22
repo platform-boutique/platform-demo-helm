@@ -45,7 +45,7 @@ spec:
       destination: { name: '{{ index . "cluster" | default "in-cluster" }}', namespace: '{{ .namespace }}' }
       syncPolicy:
         automated: { prune: true, selfHeal: true }
-        # No CreateNamespace: the namespace (with its Pod Security / sandbox labels) must be declared in clusters/<cluster>/values/cluster-bootstrap.yaml.
+        # No CreateNamespace: the namespace (with its Pod Security / tenant labels) must be declared in clusters/<cluster>/values/cluster-bootstrap.yaml.
         # An undeclared namespace fails loudly at sync instead of silently appearing unlabelled; CI checks it too.
         syncOptions: [ServerSideApply=true]
         retry:

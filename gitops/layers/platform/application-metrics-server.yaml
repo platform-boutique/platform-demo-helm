@@ -1,0 +1,44 @@
+# metrics-server: the resource metrics API (metrics.k8s.io) that HorizontalPodAutoscalers and `kubectl top` read. Chart pinned to an exact
+# version (3.14.0, app v0.9.0, released 2026-08-19). Wave 10 of the platform layer, next to the add-ons.
+#
+# Namespace kube-system, which Kyverno's webhooks skip: the placement policy does not reach it, so the platform placement is set here (same
+# values as the policy gives the platform tenant, policies/values.yaml `placement`; the class is created by cluster-bootstrap).
+#
+# Host network on port 4443: the API server calls this pod for the aggregated API, and the pod network (Cilium overlay) is not routed
+# in the VPC, the same reason as for the webhooks of Kyverno and External Secrets. 4443 is open from the control plane in the node
+# security group; 10250 (the chart's default) is the kubelet's own port on the node. kube-system has no Pod Security level, so the
+# host network is allowed.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metrics-server
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: platform
+  source:
+    repoURL: https://kubernetes-sigs.github.io/metrics-server/
+    chart: metrics-server
+    targetRevision: 3.14.0
+    helm:
+      releaseName: metrics-server
+      valuesObject:
+        replicas: 1
+        hostNetwork: { enabled: true }
+        containerPort: 4443
+        nodeSelector: { node-restriction.kubernetes.io/pool: platform }
+        tolerations:
+          - { key: node-restriction.kubernetes.io/pool, operator: Equal, value: platform, effect: NoSchedule }
+        priorityClassName: platform-high
+        resources:
+          requests: { cpu: 25m, memory: 48Mi }
+          limits: { memory: 128Mi }
+  destination: { name: in-cluster, namespace: kube-system }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry:
+      limit: 6
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
