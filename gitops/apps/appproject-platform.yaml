@@ -6,7 +6,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
 spec:
-  description: Platform add-ons (the two Istio gateways with their routes and target group bindings, Dex, Backstage, metrics-server, Strimzi operator, Kafka per environment) and the network policy of the platform namespaces. Namespaces are NOT created here (layer bootstrap does that).
+  description: Platform add-ons (Istio gateways and routes, Dex, Backstage, metrics-server, Strimzi operator, Kafka per environment) and the network policy of the platform namespaces. Namespaces are NOT created here (layer bootstrap does that).
   sourceRepos:
     - https://github.com/platform-boutique/platform-demo-helm.git
     - https://kubernetes-sigs.github.io/metrics-server/
