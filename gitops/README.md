@@ -1,14 +1,16 @@
 # GitOps: how Argo CD deploys this repository
 
-After `terraform apply` the cluster contains Cilium (with SPIRE mutual authentication and WireGuard), the EBS CSI driver, CoreDNS, a default `gp3` StorageClass, the namespaces `argocd` and `external-secrets`, **Argo CD** (chart `argo/argo-cd` 10.10.0, bootstrap values only), and two objects Terraform creates from [`bootstrap/root.yaml`](bootstrap/root.yaml): the AppProject `platform-admin` and the Application `platform-root`. **Everything else comes from this repository**, through an app-of-apps with four layers. Nothing is applied by hand.
+After `terraform apply` the cluster contains Cilium (with SPIRE mutual authentication and WireGuard), the EBS CSI driver, CoreDNS, a default `gp3` StorageClass, the namespaces `argocd` and `external-secrets`, **Argo CD** (chart `argo/argo-cd` 10.10.0, bootstrap values only), and two objects Terraform creates from [`bootstrap/root.yaml`](bootstrap/root.yaml): the AppProject `platform-admin` and the Application `platform-root`. **Everything else comes from this repository**, through an app-of-apps with five layers. Nothing is applied by hand.
 
 ```
 platform-root  (Terraform; path gitops/apps)
- |-- AppProjects (wave -10): platform-admin, bootstrap, secrets, security, platform, workloads
+ |-- AppProjects (wave -10): platform-admin, bootstrap, secrets, security, mesh, platform, workloads
  |-- layer-bootstrap  (wave 0)   gitops/layers/bootstrap
  |     `-- cluster-bootstrap          namespaces + labels
  |-- layer-security   (wave 10)  gitops/layers/security
  |     |-- external-secrets  (0) -> external-secrets-config (10) + reloader (10) -> kyverno (20) -> policies (30)
+ |-- layer-mesh       (wave 15)  gitops/layers/mesh
+ |     `-- istio-base (0) -> istiod (10) -> istio-cni (20) -> ztunnel (30)        Istio ambient, namespace istio-system
  |-- layer-platform   (wave 20)  gitops/layers/platform
  |     |-- platform-network-policies (0) -> platform-addons ApplicationSet (10) + metrics-server (10) -> argocd (20)
  |     |                                     `-- platform-gateway, dex, backstage   (clusters/main/addons.yaml)
@@ -27,6 +29,10 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 | security / 10 | `external-secrets-config`, `reloader` | `secrets` | ClusterSecretStore + ExternalSecrets (`sso/dex-secrets`, `backstage/backstage-secrets`, `argocd/argocd-oidc`, `kyverno/dockerhub-read`, the shop's DB credentials, one per environment namespace), Reloader | An ExternalSecret is Healthy only once its Secret exists, so the next wave cannot start without them |
 | security / 20 | `kyverno` | `security` | Kyverno 1.19 (chart 3.9.1), 2 admission replicas on the host network | After `kyverno/dockerhub-read` exists ("Kyverno waits for it") |
 | security / 30 | `policies` | `security` | Chart `policies/` (enforcing: workload scope; reporting: platform scope), incl. node placement by tenant | Needs the Kyverno CRDs |
+| mesh / 0 | `istio-base` | `mesh` | Istio CRDs and the default validating webhook (chart `istio/base` 1.32.2) | The CRDs before anything that uses them |
+| mesh / 10 | `istiod` | `mesh` | The control plane, from the vendored chart `istiod/` (upstream 1.32.2 plus a host-network switch) with `clusters/main/values/istiod.yaml`: profile ambient, node network, platform pool, `meshConfig.defaultHttpRetryPolicy.attempts: 0`, untaint controller | The node agents need istiod; Healthy only with a Ready pod |
+| mesh / 20 | `istio-cni` | `mesh` | The CNI node agent (DaemonSet, every node, tolerates all taints; chart `istio/cni` 1.32.2) | Redirects enrolled pods' traffic to ztunnel; istiod removes the startup taint when it is Ready |
+| mesh / 30 | `ztunnel` | `mesh` | The per-node proxy (DaemonSet, every node, tolerates all taints; chart `istio/ztunnel` 1.32.2) | Last: needs istiod for certificates and the CNI agent for redirection |
 | platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system | Rules exist before the pods |
 | platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway`, `dex`, `backstage` (from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
 | platform / 10 | `metrics-server` | `platform` | metrics-server (chart 3.14.0) in `kube-system`, on the host network (port 4443); with its own platform placement | `metrics.k8s.io` for HorizontalPodAutoscalers and `kubectl top`; the API server must reach it, which the pod network does not allow |
@@ -35,7 +41,16 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 
 Generated Applications (ApplicationSets) cannot be ordered against each other - the controller creates them, a sync does not - so the shop's services and the add-ons rely on retries until their dependencies are up (as before).
 
-**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace and PriorityClass), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `platform` (namespaced add-on resources, the two ClusterRoles Dex/Backstage need and the metrics-server `APIService`; **no Namespace rights**), `workloads` (namespaced resources in the three shop namespaces only, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
+**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace and PriorityClass), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `mesh` (Istio: CRDs, cluster roles, webhook configurations; destination `istio-system` only), `platform` (namespaced add-on resources, the two ClusterRoles Dex/Backstage need and the metrics-server `APIService`; **no Namespace rights**), `workloads` (namespaced resources in the three shop namespaces only, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
+
+## Istio ambient (layer `mesh`)
+
+- **Versions:** all four charts are pinned to 1.32.2 (Istio 1.32 is built with Gateway API v1.7.0, which Terraform vendors). Change them together. `istio/base`, `istio/cni` and `istio/ztunnel` come straight from `https://blob.istio.io/istio-release/charts`; `istiod` is vendored in [`istiod/`](../istiod/README.md) because the upstream chart cannot run on the host network.
+- **Namespace:** `istio-system`, declared in `cluster-bootstrap` (Pod Security `privileged`: the CNI agent and ztunnel are privileged and use hostPath, istiod uses the host network). Kyverno's webhooks skip it (`gitops/kyverno/values.yaml`), so the placement policy does not reach it: istiod carries the platform pool's `nodeSelector`, toleration and `platform-high` itself; the CNI agent and ztunnel are DaemonSets that tolerate every taint (`operator: Exists`) and run on every node.
+- **Webhooks on the node network (I-01):** the EKS control plane cannot reach pod addresses on the Cilium overlay, so istiod runs with `hostNetwork` (port 15017 for the webhooks). Terraform must open, in the node security group of the platform pool and from the control plane, TCP 15017 (and the Load Balancer Controller's 9444, see below). Host ports istiod takes on its node: 8080, 15010, 15012, 15014, 15017.
+- **Retries off:** `meshConfig.defaultHttpRetryPolicy.attempts: 0`; retries come per safe method in HTTPRoutes (INFRA-PLAN 5.5).
+- **Startup taint (I-13):** Istio offers one. istiod's untaint controller (`taint.enabled`) removes the taint `cni.istio.io/not-ready` from a node when the Istio CNI pod there is Ready. Istio never sets the taint: the node groups (Terraform) and the Karpenter NodePools (`startupTaints`) must create nodes with `cni.istio.io/not-ready` (effect `NoSchedule`), next to Cilium's own startup taint. istiod, the CNI agent and ztunnel tolerate it. Test in session 1; without the taint, pods that start before the agent is ready are not captured and fail under strict mTLS.
+- **Webhook configuration drift:** istiod writes its CA bundle (and the failure policy of the validating webhook) into the webhook configurations; the Applications ignore those fields (`ignoreDifferences` with `RespectIgnoreDifferences`).
 
 ## How to ...
 

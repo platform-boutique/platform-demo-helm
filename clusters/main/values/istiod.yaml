@@ -1,0 +1,35 @@
+# istiod of cluster main (INFRA-PLAN 5.5, I-01, I-07, I-13). Chart: istiod/ (vendored from istio/istiod 1.32.2, see its README).
+profile: ambient
+
+# Webhooks on the node network (I-01): the EKS control plane cannot reach pod addresses on the Cilium overlay. Host ports used on the
+# node: 15017 (webhooks; the node security group must open it from the control plane), 15012 and 15010 (xDS), 15014 (metrics), 8080
+# (readiness). None clashes with the other host-network pods of the platform pool (Kyverno 9443, External Secrets 8443/8082/8083,
+# metrics-server 4443, Load Balancer Controller 9444/9445/61779).
+hostNetwork: true
+
+# Placement: the platform pool. istio-system is skipped by Kyverno's webhooks, so the placement policy does not reach it; the values
+# are the ones the policy gives the platform tenant (policies/values.yaml `placement`).
+nodeSelector: { platform.demo/pool: platform }
+tolerations:
+  - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+global:
+  priorityClassName: platform-high
+
+# One replica: the platform pool has two nodes and Kyverno already needs both (I-07). Two host-network replicas would need two nodes.
+autoscaleEnabled: false
+replicaCount: 1
+# I-07: lower than the chart's 500m / 2Gi. Revisit with real numbers (P7).
+resources:
+  requests: { cpu: 200m, memory: 512Mi }
+
+# Istio retries every HTTP and gRPC call twice by default; through a waypoint that would include Charge and PlaceOrder (5.5).
+# Retries are switched on per safe method in the HTTPRoutes instead.
+meshConfig:
+  defaultHttpRetryPolicy:
+    attempts: 0
+
+# Startup taint (I-13): istiod removes `cni.istio.io/not-ready` from a node when the istio-cni pod there is ready. Istio does not set
+# the taint: node groups (Terraform) and Karpenter NodePools (startupTaints) must create nodes with it, effect NoSchedule.
+taint:
+  enabled: true
+  name: cni.istio.io/not-ready

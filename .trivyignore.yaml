@@ -7,3 +7,42 @@ misconfigurations:
       False positive. Trivy matches the word `clientSecret` in Dex's ConfigMap, but the value is `$GITHUB_CLIENT_SECRET`: a reference to an
       environment variable that Dex expands at start from the Secret (secretRef in the Deployment). No secret is stored in the ConfigMap, and
       Dex has no other way to name the key.
+
+  # istiod (chart istiod/, rendered as cluster-main-istiod.yaml): the findings below are what a service-mesh control plane is. The
+  # chart is upstream's, the cluster roles are the ones Istio documents, and Argo CD project `mesh` is the only place they are applied.
+  - id: KSV-0009
+    paths:
+      - "**/cluster-main-istiod.yaml"
+    statement: >-
+      Accepted. istiod runs on the node network on purpose (INFRA-PLAN I-01): the EKS control plane cannot reach pod addresses on the Cilium
+      overlay, so it could not call the admission webhooks. The ports (8080, 15010, 15012, 15014, 15017) are opened per component in the
+      node security group, and the namespace is not reachable by tenants.
+  - id: KSV-0041
+    paths:
+      - "**/cluster-main-istiod.yaml"
+    statement: >-
+      Accepted. istiod reads Secrets cluster-wide (remote-cluster kubeconfigs, gateway TLS certificates, its own CA); that is the Istio
+      control plane's documented permission set. The chart is upstream's.
+  - id: KSV-0046
+    paths:
+      - "**/cluster-main-istiod.yaml"
+    statement: >-
+      Accepted. The wildcard rules belong to the upstream cluster roles `istiod-clusterrole`, `istio-reader-clusterrole` (read-only
+      verbs on `*`: ambient and multi-cluster discovery) and the write rules on Istio's own API groups. Unchanged upstream chart.
+  - id: KSV-0056
+    paths:
+      - "**/cluster-main-istiod.yaml"
+    statement: >-
+      Accepted. `istiod-gateway-controller` creates the Services, Deployments and ServiceAccounts of Gateway API gateways and waypoints
+      (the two ingress gateways and the per-environment waypoints of INFRA-PLAN 5.5/5.6). Unchanged upstream chart.
+  - id: KSV-0114
+    paths:
+      - "**/cluster-main-istiod.yaml"
+    statement: >-
+      Accepted. istiod patches the CA bundle (and the failure policy) into its own webhook configurations; upstream's permission.
+  - id: KSV-0118
+    paths:
+      - "**/cluster-main-istiod.yaml"
+    statement: >-
+      Accepted. The pod-level securityContext is empty in the chart, but the container sets runAsNonRoot, drops all capabilities and
+      sets readOnlyRootFilesystem and allowPrivilegeEscalation: false (the chart's own defaults); Trivy reads only the pod level.

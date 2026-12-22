@@ -1,0 +1,22 @@
+# Istio ambient (base, istiod, CNI, ztunnel). Separate from `platform` on purpose: the mesh needs CRDs, cluster roles and the
+# admission webhooks of the whole cluster, which the platform add-ons (Gateway, Dex, Backstage) must never be able to create.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: mesh
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Istio ambient mesh (istio-system). Cluster-scoped by design; sources are this repository (the vendored istiod chart and its values) and the Istio chart repository.
+  sourceRepos:
+    - https://github.com/platform-boutique/platform-demo-helm.git
+    - https://blob.istio.io/istio-release/charts
+  destinations:
+    - { name: in-cluster, namespace: istio-system }
+  clusterResourceWhitelist:
+    - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+    - { group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration }
+    - { group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration }
