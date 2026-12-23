@@ -1,6 +1,5 @@
-# Sizing of the PROD shop (applied to every app of the environment, before values/<app>.yaml). Written out explicitly: today production runs
-# the same small profile as dev and stage (one replica, no HPA/PDB/spread). Raising redundancy for production (replicaCount, autoscaling,
-# podDisruptionBudget, topologySpread) is a change to THIS file only; dev and stage cannot be affected.
+# Sizing of the PROD shop (applied to every app of the environment, before values/<app>.yaml): three replicas, one per zone (INFRA-PLAN 5.9).
+# A change here cannot affect dev or stage.
 global:
   environment: prod
   # Facts of this environment for the static walls of platform-common. Not read while envs/common.yaml switches them off.
@@ -11,8 +10,22 @@ global:
     gateway: { namespace: prod-gateway, name: prod }   # the gateway that routes to this environment's frontend
   monitoring:
     namespace: prod-monitoring   # the environment's observability stack
-replicaCount: 1
-autoscaling: { enabled: false }
-podDisruptionBudget: { enabled: false }
-topologySpread: { enabled: false }
-preStopSleepSeconds: 0
+    otlpEndpoint: http://alloy.prod-monitoring.svc.cluster.local:4317
+    pyroscopeAddr: http://alloy.prod-monitoring.svc.cluster.local:4040
+env:
+  DEPLOYMENT_ENVIRONMENT: prod   # attribute of every trace and metric (the code's default is "local")
+replicaCount: 3
+autoscaling: { enabled: false }   # numbers after the load test (INFRA-PLAN 5.10)
+podDisruptionBudget: { enabled: true, maxUnavailable: 1 }
+# One replica per zone, strictly, counted per ReplicaSet so that a rollout cannot leave two in one zone (INFRA-PLAN 5.9).
+topologySpread:
+  enabled: true
+  constraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: DoNotSchedule
+      matchLabelKeys: [pod-template-hash]
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+preStopSleepSeconds: 5   # lets the endpoints drain before SIGTERM

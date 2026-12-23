@@ -4,7 +4,7 @@ Everything that is deployed: the Helm charts for the platform-demo application (
 
 Context for everything below lives in the [docs repo](https://github.com/platform-boutique/platform-demo-docs): the master [`README.md`](https://github.com/platform-boutique/platform-demo-docs/blob/main/README.md) (architecture, wiring, observability contract, CI/CD model, gotchas) and the session handoff [`HANDOFF.md`](https://github.com/platform-boutique/platform-demo-docs/blob/main/HANDOFF.md).
 
-> `product-catalog-db` is a hand-built, unsigned PostgreSQL image that stays a **StatefulSet in the cluster** for now (the shop is meant to move to another cluster later). It has an allow-list entry in `.github/workflows/ci.yaml` and a Kyverno exception (`verifyImages.unsigned`). The only RDS database is Backstage's.
+> `product-catalog-db` (a hand-built, unsigned PostgreSQL image) and `cart-redis` are not deployed to the cluster: every environment uses RDS and ElastiCache. Their charts stay for the local umbrella chart `platform-demo`; `product-catalog-db` keeps its allow-list entry in `.github/workflows/ci.yaml` and its Kyverno exception (`verifyImages.unsigned`).
 
 ## How it fits together
 
@@ -33,7 +33,7 @@ platform-common/          library chart (templates only): Deployment, StatefulSe
 <service>/                10 Deployments + product-catalog-db / cart-redis StatefulSets; thin charts over platform-common
 platform-gateway/         the two Istio gateways (prod, other: NodePort Services, TargetGroupBindings for the ALB, plain HTTP on 80) and the HTTPRoutes: shop (prod) + dev.shop + stage.shop, argocd, backstage, dex
 karpenter-nodes/          Karpenter NodePools and EC2NodeClasses of the prod and platform pools (the controller: gitops/layers/platform/)
-db-bootstrap/             Job that creates each service's database and database user in an environment's RDS (add-on dev-db-bootstrap)
+db-bootstrap/             Job that creates each service's database and database user in an environment's RDS (add-on <env>-db-bootstrap)
 cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno profile, tenant)
 istiod/                   vendored upstream istio/istiod 1.32.2 plus a hostNetwork switch (the other Istio charts come from the Istio repository, gitops/layers/mesh/)
 environment-rules/        what one environment's service charts cannot change: waypoint, who may call whom, timeouts and retries, network walls; add-on <env>-rules

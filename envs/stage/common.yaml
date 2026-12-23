@@ -10,6 +10,10 @@ global:
     gateway: { namespace: gateway-system, name: other }   # the gateway that routes to this environment's frontend
   monitoring:
     namespace: stage-monitoring   # the environment's observability stack
+    otlpEndpoint: http://alloy.stage-monitoring.svc.cluster.local:4317
+    pyroscopeAddr: http://alloy.stage-monitoring.svc.cluster.local:4040
+env:
+  DEPLOYMENT_ENVIRONMENT: stage   # attribute of every trace and metric (the code's default is "local")
 replicaCount: 1
 autoscaling: { enabled: false }
 podDisruptionBudget: { enabled: false }

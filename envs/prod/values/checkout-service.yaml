@@ -1,3 +1,20 @@
 image:
   tag: "sha-1c70072"
   digest: sha256:7e6bee83bb030f0479d69aba5268ae3c8b96a8b24b0c519f544724843d4a9372   # v1.0.9
+
+env:
+  # Orders are stored and stock is reserved only when these are set.
+  ORDER_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "order-service" "port" 8085) }}'
+  INVENTORY_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "inventory-service" "port" 8087) }}'
+  # Kafka of the environment (chart strimzi-kafka): TLS and SCRAM, no topic prefix.
+  KAFKA_BROKERS: "shop-kafka-bootstrap.{{ .Values.global.environment }}-kafka.svc.cluster.local:9093"
+  KAFKA_SECURITY_PROTOCOL: "SASL_SSL"
+  KAFKA_SASL_MECHANISM: "SCRAM-SHA-512"
+  KAFKA_SSL_CA_FILE: "/etc/kafka-ca/ca.crt"
+secretEnv:
+  - { name: KAFKA_SASL_USERNAME, secretName: kafka-credentials, key: KAFKA_SASL_USERNAME }
+  - { name: KAFKA_SASL_PASSWORD, secretName: kafka-credentials, key: KAFKA_SASL_PASSWORD }
+volumes:
+  - { name: kafka-ca, secret: { secretName: kafka-ca } }
+volumeMounts:
+  - { name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true }

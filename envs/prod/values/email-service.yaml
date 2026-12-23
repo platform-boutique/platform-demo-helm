@@ -1,10 +1,33 @@
 image:
   tag: "sha-1c16b2c"
   digest: sha256:b7548d35a0fc9b1c3f60353f6c810d081c351fa6863ace8bfebee1d4a5ed3e97   # v1.0.8
-networkPolicy:
-  walls:
-    aws: true   # only prod sends mail: SES and STS (INFRA-PLAN 5.7)
+
+# The mailbox database is RDS (chart db-bootstrap). Only prod sends mail, through SES (INFRA-PLAN 5.7), and only to the addresses in the
+# parameter below, which is typed by hand (docs/secrets.md): Git is public.
+serviceAccount: { create: false, name: email-service }   # Terraform's, with the IAM role that may send
+sesAllowedRecipients:
+  parameter: /platform-demo/prod/email-service/ses-allowed-recipients
 env:
+  SES_SENDING_ENABLED: "true"
+  SES_FROM_ADDRESS: "shop@platform-demo.click"
+  AWS_REGION: "us-east-1"
   # The SES API through its VPC endpoint: the host the walls allow (walls.awsHosts in environment-rules/values.yaml). Without it the
   # SDK calls email.us-east-1.amazonaws.com, which is blocked.
   AWS_ENDPOINT_URL_SESV2: "https://email.us-east-1.api.aws"
+  # Kafka of the environment (chart strimzi-kafka): TLS and SCRAM, no topic prefix.
+  KAFKA_BROKERS: "shop-kafka-bootstrap.{{ .Values.global.environment }}-kafka.svc.cluster.local:9093"
+  KAFKA_SECURITY_PROTOCOL: "SASL_SSL"
+  KAFKA_SASL_MECHANISM: "SCRAM-SHA-512"
+  KAFKA_SSL_CA_FILE: "/etc/kafka-ca/ca.crt"
+  KAFKA_CONSUMER_GROUP: "email-service"   # the group the KafkaUser may read
+secretEnv:
+  - { name: SES_ALLOWED_RECIPIENTS, secretName: ses-allowed-recipients, key: SES_ALLOWED_RECIPIENTS }
+  - { name: DATABASE_URL, secretName: database-credentials, key: DATABASE_URL }
+  - { name: KAFKA_SASL_USERNAME, secretName: kafka-credentials, key: KAFKA_SASL_USERNAME }
+  - { name: KAFKA_SASL_PASSWORD, secretName: kafka-credentials, key: KAFKA_SASL_PASSWORD }
+volumes:
+  - { name: database-ca, configMap: { name: database-ca } }
+  - { name: kafka-ca, secret: { secretName: kafka-ca } }
+volumeMounts:
+  - { name: database-ca, mountPath: /etc/database-ca, readOnly: true }
+  - { name: kafka-ca, mountPath: /etc/kafka-ca, readOnly: true }

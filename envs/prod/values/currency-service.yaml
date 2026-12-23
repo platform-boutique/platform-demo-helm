@@ -1,3 +1,5 @@
 image:
   tag: "sha-0f23b81"
   digest: sha256:3460ab8f0345fc027fc3ec26624180e8789e7960d548cc1fcd2fa6c2b88dd331   # v1.0.7
+
+terminationGracePeriodSeconds: 15   # the chart's 5 would be used up by the preStop sleep

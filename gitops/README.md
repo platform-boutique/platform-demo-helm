@@ -1,6 +1,6 @@
 # GitOps: how Argo CD deploys this repository
 
-After `terraform apply` the cluster contains Cilium (with SPIRE mutual authentication and WireGuard), the EBS CSI driver, CoreDNS, a default `gp3` StorageClass, the namespaces `argocd`, `external-secrets` and `karpenter`, the service accounts that carry an IAM role (External Secrets, Karpenter, AWS Load Balancer Controller), **Argo CD** (chart `argo/argo-cd` 10.10.0, bootstrap values only), and two objects Terraform creates from [`bootstrap/root.yaml`](bootstrap/root.yaml): the AppProject `platform-admin` and the Application `platform-root`. **Everything else comes from this repository**, through an app-of-apps with five layers, of which the fifth, the shop, deploys **dev only** for now. Nothing is applied by hand.
+After `terraform apply` the cluster contains Cilium (with SPIRE mutual authentication and WireGuard), the EBS CSI driver, CoreDNS, a default `gp3` StorageClass, the namespaces `argocd`, `external-secrets` and `karpenter`, the service accounts that carry an IAM role (External Secrets, Karpenter, AWS Load Balancer Controller), **Argo CD** (chart `argo/argo-cd` 10.10.0, bootstrap values only), and two objects Terraform creates from [`bootstrap/root.yaml`](bootstrap/root.yaml): the AppProject `platform-admin` and the Application `platform-root`. **Everything else comes from this repository**, through an app-of-apps with five layers, of which the fifth is the shop in dev, stage and prod. Nothing is applied by hand.
 
 ```
 platform-root  (Terraform; path gitops/apps)
@@ -14,11 +14,11 @@ platform-root  (Terraform; path gitops/apps)
  |-- layer-platform   (wave 20)  gitops/layers/platform
  |     |-- platform-network-policies (0) -> aws-load-balancer-controller (5) + strimzi-operator (5) + karpenter (5) -> platform-addons ApplicationSet (10) + metrics-server (10) + karpenter-nodes (10) -> argocd (20)
  |     |                                     `-- platform-gateway, dex, backstage, dev-/stage-/prod-kafka   (clusters/main/addons.yaml)
- `-- layer-workloads  (wave 20)  gitops/layers/workloads        DEV ONLY (directory.include in apps/layer-workloads.yaml)
-       `-- workloads-dev ApplicationSet -> dev-<app> x 14   (envs/dev/workloads.yaml); workloads-stage, -prod are not applied
+ `-- layer-workloads  (wave 20)  gitops/layers/workloads        one ApplicationSet per environment (directory.include in apps/layer-workloads.yaml)
+       `-- workloads-<env> ApplicationSets -> <env>-<app> x 14   (envs/<env>/workloads.yaml) for dev, stage, prod
 ```
 
-**Stage and prod are off**: they have no database, cache or secrets for them yet (INFRA-PLAN P6). Their ApplicationSets and app lists stay in Git and in CI. To turn them on, widen `directory.include` in `apps/layer-workloads.yaml`, after giving their `envs/<env>/values/` the database, cache and Kafka settings dev has.
+**All three environments are on.** To switch one off, leave its ApplicationSet out of `directory.include` in `apps/layer-workloads.yaml`.
 
 ## Layers, waves, why this order
 
@@ -30,7 +30,7 @@ Argo CD has no health for an Application itself, so the waves wait only because 
 |---|---|---|---|---|
 | bootstrap / 0 | `cluster-bootstrap` | `bootstrap` | Chart `cluster-bootstrap/` with `clusters/main/values/cluster-bootstrap.yaml`: every Namespace with its Pod Security, Kyverno-profile and tenant labels (wave -10) and the PriorityClasses (-5) | Namespaces must exist, labelled, before secrets, policies or apps; the priority classes before the first pod that names one |
 | security / 0 | `external-secrets` | `secrets` | External Secrets Operator (chart 2.11.0) | CRDs and webhook first |
-| security / 10 | `external-secrets-config`, `reloader` | `secrets` | ClusterSecretStore + ExternalSecrets (`sso/dex-secrets`, `backstage/backstage-secrets`, `argocd/argocd-oidc`, `monitoring/grafana-oidc`, `kyverno/dockerhub-read`, the shop database credentials of stage and prod, dev's cache connection), Reloader | An ExternalSecret is Healthy only once its Secret exists, so the next wave cannot start without them |
+| security / 10 | `external-secrets-config`, `reloader` | `secrets` | ClusterSecretStore + ExternalSecrets (`sso/dex-secrets`, `backstage/backstage-secrets`, `argocd/argocd-oidc`, `monitoring/grafana-oidc`, `kyverno/dockerhub-read`, the cache connection of each environment), Reloader | An ExternalSecret is Healthy only once its Secret exists, so the next wave cannot start without them |
 | security / 20 | `kyverno` | `security` | Kyverno 1.19 (chart 3.9.1), 2 admission replicas on the host network | After `kyverno/dockerhub-read` exists ("Kyverno waits for it") |
 | security / 30 | `policies` | `security` | Chart `policies/` (enforcing: workload scope; reporting: platform scope), incl. node placement by tenant | Needs the Kyverno CRDs |
 | mesh / 0 | `istio-base` | `mesh` | Istio CRDs and the default validating webhook (chart `istio/base` 1.32.2) | The CRDs before anything that uses them |
@@ -43,11 +43,11 @@ Argo CD has no health for an Application itself, so the waves wait only because 
 | platform / 5 | `strimzi-operator` | `platform` | Strimzi cluster operator (chart 1.4.0, `strimzi.io/charts`) in `strimzi-system`, on the platform pool, watching `dev-kafka`, `stage-kafka`, `prod-kafka`, with Strimzi's generated NetworkPolicies off (they block the mesh port 15008) | The Kafka CRDs and the operator must exist before the Kafka resources of the add-ons (wave 10) |
 | platform / 5 | `karpenter` | `karpenter` | Karpenter (chart 1.15.5, `oci://public.ecr.aws/karpenter`) in `karpenter`, on the platform pool | The NodePool and EC2NodeClass CRDs before `karpenter-nodes` |
 | platform / 10 | `karpenter-nodes` | `karpenter` | Chart `karpenter-nodes/`: NodePool and EC2NodeClass of `prod` and `platform` (extra Spot nodes, at most 8 vCPU each; same labels, taints and security groups as the managed node groups) | Needs the CRDs and the controller |
-| platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway` (two Istio gateways, bindings, routes), `dex`, `backstage`, `stage-observability`, `prod-observability`, `node-collector` and `grafana` ([Observability](#observability)), `dev-kafka`, `stage-kafka`, `prod-kafka` (chart `strimzi-kafka`, one per environment), `dev-rules`, `stage-rules`, `prod-rules` (chart `environment-rules`, project `environments`) and `dev-db-bootstrap` (chart `db-bootstrap`: the databases and database users inside dev's RDS) (from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
+| platform / 10 | ApplicationSet `platform-addons` | `platform` | `platform-gateway` (two Istio gateways, bindings, routes), `dex`, `backstage`, `stage-observability`, `prod-observability`, `node-collector` and `grafana` ([Observability](#observability)), `dev-kafka`, `stage-kafka`, `prod-kafka` (chart `strimzi-kafka`, one per environment), `dev-rules`, `stage-rules`, `prod-rules` (chart `environment-rules`, project `environments`) and `dev-db-bootstrap`, `stage-db-bootstrap`, `prod-db-bootstrap` (chart `db-bootstrap`: the databases and database users inside that environment's RDS) (from `clusters/main/addons.yaml`) | Admission control and secrets are in place |
 | platform / 10 | `grafana-dashboards` | `platform` | Grafana's dashboards: a ConfigMap in `monitoring`, built from `grafana/` of platform-demo-observability (`main`) | Next to Grafana itself |
 | platform / 10 | `metrics-server` | `platform` | metrics-server (chart 3.14.0) in `kube-system`, on the host network (port 4443); with its own platform placement | `metrics.k8s.io` for HorizontalPodAutoscalers and `kubectl top`; the API server must reach it, which the pod network does not allow |
 | platform / 20 | `argocd` | `platform-admin` | Argo CD managing itself from `argocd/values.yaml` (admin off, Dex SSO) | Last on purpose: `admin.enabled=false` is applied only after the `argocd-oidc` Secret exists and Dex was deployed |
-| workloads / 20 | ApplicationSet `workloads-dev` | `dev` | The shop in dev: 14 services, each in its own namespace `dev-<app>`, on RDS, ElastiCache and the Kafka of `dev-kafka` (no in-cluster stores) | Needs security (policies, mutation, secrets) but not Dex/Backstage, hence the same wave as platform: a missing GitHub OAuth parameter must not keep the shop from deploying |
+| workloads / 20 | ApplicationSets `workloads-dev`, `workloads-stage`, `workloads-prod` | `dev`, `stage`, `prod` | The shop three times: 14 services, each in its own namespace `<env>-<app>`, on RDS, ElastiCache and the Kafka of `<env>-kafka` (no in-cluster stores) | Needs security (policies, mutation, secrets) but not Dex/Backstage, hence the same wave as platform: a missing GitHub OAuth parameter must not keep the shop from deploying |
 
 Generated Applications (ApplicationSets) cannot be ordered against each other - the controller creates them, a sync does not - so the shop's services and the add-ons rely on retries until their dependencies are up (as before).
 

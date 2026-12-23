@@ -1,0 +1,2 @@
+# The databases of the prod environment (namespace prod-db-bootstrap). Everything else is the chart default.
+environment: prod

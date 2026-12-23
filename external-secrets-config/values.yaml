@@ -64,7 +64,7 @@ kyverno:
 # CI checks the list against envs/<env>/workloads.yaml; a new environment adds one entry here and creates its SecureString by hand
 # (docs/secrets.md).
 shop:
-  enabled: true
+  enabled: false   # the databases are RDS in every environment (chart db-bootstrap)
   secretName: product-catalog-db-credentials
   database: product_catalog
   user: catalog_user
@@ -76,7 +76,7 @@ shop:
 # REDIS_ADDR = host:port,ssl=true,user=...,password=... Host, port and user are the parameters <ssmPrefix>/<env>/valkey/*, the password is
 # in the Secrets Manager secret <ssmPrefix without the leading slash>/<env>/valkey. Both are written by Terraform.
 cache:
-  environments: [dev]
+  environments: [dev, stage, prod]
   service: cart-service
   secretName: cache-credentials
 

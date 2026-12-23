@@ -48,7 +48,7 @@ The passwords reach the server as SCRAM verifiers (psql's `\password`), because 
 kubectl -n dev-db-bootstrap logs job/db-bootstrap       # one line per database, then "all databases ready"
 ```
 
-## Another environment (stage, prod)
+## Another environment
 
 Only environments whose database Terraform creates have the add-on. After adding the environment to `data_environments` in the infra
 repository: create `clusters/main/values/<env>-db-bootstrap.yaml` (`environment: <env>`) and add the line to `clusters/main/addons.yaml`.

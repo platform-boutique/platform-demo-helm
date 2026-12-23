@@ -1,12 +1,11 @@
 # The shop in the PRODUCTION environment, one namespace per service (prod-<app>, INFRA-PLAN MT-1). One line = one Argo CD Application
 # named prod-<app>. chart = directory at the repository root and must equal <app>; the namespace must be declared in
 # ../../clusters/main/values/cluster-bootstrap.yaml (CI checks that and the rest of the wiring, see docs/environments.md).
-# The two in-cluster stores have no namespace of their own: they run next to the one service that uses them.
+# The stores are not in this list: the databases are RDS (chart db-bootstrap), the cart's cache is ElastiCache (Terraform) and Kafka is
+# the add-on prod-kafka (clusters/main/addons.yaml).
 # Optional per-entry field:  cluster: <name of a cluster registered in Argo CD>  (default in-cluster) - the hook for moving the shop to
 # its own cluster: register it, then put `cluster:` on every line.
-# The whole environment is switched off by replacing this list with `[]`.
-- { app: product-catalog-db,       chart: product-catalog-db,       namespace: prod-product-catalog-service }
-- { app: cart-redis,               chart: cart-redis,               namespace: prod-cart-service }
+# The whole environment is switched off by removing its ApplicationSet from ../../gitops/apps/layer-workloads.yaml, not by emptying this list.
 - { app: product-catalog-service,  chart: product-catalog-service,  namespace: prod-product-catalog-service }
 - { app: cart-service,             chart: cart-service,             namespace: prod-cart-service }
 - { app: currency-service,         chart: currency-service,         namespace: prod-currency-service }
@@ -17,3 +16,7 @@
 - { app: ad-service,               chart: ad-service,               namespace: prod-ad-service }
 - { app: checkout-service,         chart: checkout-service,         namespace: prod-checkout-service }
 - { app: frontend,                 chart: frontend,                 namespace: prod-frontend }
+- { app: review-service,           chart: review-service,           namespace: prod-review-service }
+- { app: user-service,             chart: user-service,             namespace: prod-user-service }
+- { app: order-service,            chart: order-service,            namespace: prod-order-service }
+- { app: inventory-service,        chart: inventory-service,        namespace: prod-inventory-service }
