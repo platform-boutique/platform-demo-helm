@@ -1,0 +1,40 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: { name: update }
+# Every request here is an UPDATE. The CLI takes the old object to be the same as the new one, so this covers updates that leave the
+# checked fields alone (finalizers, labels, annotations, status), not changes of them.
+# Careful when adding a resource: `kyverno test` counts one that no policy selects as passed.
+policies: [../../.rendered/identity.yaml, ../../.rendered/images.yaml, ../../.rendered/hardening.yaml, ../../.rendered/placement.yaml, ../../.rendered/mesh.yaml]
+resources: [resources.yaml]
+values:
+  globalValues: { request.operation: UPDATE }
+  namespaceSelector:
+    - { name: dev-frontend, labels: { kubernetes.io/metadata.name: dev-frontend, platform.demo/tenant: dev, platform.demo/profile: workload } }
+    - { name: stage-frontend, labels: { kubernetes.io/metadata.name: stage-frontend, platform.demo/tenant: stage, platform.demo/profile: workload } }
+    - { name: prod-frontend, labels: { kubernetes.io/metadata.name: prod-frontend, platform.demo/tenant: prod, platform.demo/profile: workload } }
+    - { name: dev-db-bootstrap, labels: { kubernetes.io/metadata.name: dev-db-bootstrap, platform.demo/tenant: dev, platform.demo/profile: workload } }
+    - { name: dev-kafka, labels: { kubernetes.io/metadata.name: dev-kafka, platform.demo/tenant: dev, platform.demo/profile: kafka } }
+    - { name: argocd, labels: { kubernetes.io/metadata.name: argocd, platform.demo/tenant: platform, platform.demo/profile: platform } }
+results:
+  - { policy: pd-placement-dev, isValidatingPolicy: true, kind: Pod, resources: [dev-running, job-finished, broker], result: pass }
+  - { policy: pd-placement-stage, isValidatingPolicy: true, kind: Pod, resources: [stage-running], result: pass }
+  - { policy: pd-placement-prod, isValidatingPolicy: true, kind: Pod, resources: [prod-running], result: pass }
+  - { policy: pd-placement-platform, isValidatingPolicy: true, kind: Pod, resources: [argocd-server], result: pass }
+  - { policy: pd-pod-identity, isValidatingPolicy: true, kind: Pod, resources: [dev-running, stage-running, prod-running, job-finished], result: pass }
+  - { policy: pd-image-source, isValidatingPolicy: true, kind: Pod, resources: [dev-running, stage-running, prod-running, job-finished], result: pass }
+  - { policy: pd-image-source-kafka, isValidatingPolicy: true, kind: Pod, resources: [broker], result: pass }
+  - { policy: pd-image-source-platform, isValidatingPolicy: true, kind: Pod, resources: [argocd-server], result: pass }
+  - { policy: pd-require-resources, isValidatingPolicy: true, kind: Pod, resources: [dev-running, stage-running, prod-running, job-finished, broker], result: pass }
+  - { policy: pd-require-resources-platform, isValidatingPolicy: true, kind: Pod, resources: [argocd-server], result: pass }
+  - { policy: pd-readonly-rootfs, isValidatingPolicy: true, kind: Pod, resources: [dev-running, stage-running, prod-running, job-finished], result: pass }
+  - { policy: pd-require-probes, isValidatingPolicy: true, kind: Pod, resources: [dev-running, stage-running, prod-running], result: pass }
+  - { policy: pd-require-probes-kafka, isValidatingPolicy: true, kind: Pod, resources: [broker], result: pass }
+  - { policy: pd-service-account, isValidatingPolicy: true, kind: Pod, resources: [dev-running, stage-running, prod-running, job-finished], result: pass }
+  - { policy: pd-mesh-no-opt-out, isValidatingPolicy: true, kind: Pod, resources: [dev-running, stage-running, prod-running, job-finished], result: pass }
+  - { policy: pd-mesh-no-opt-out-kafka, isValidatingPolicy: true, kind: Pod, resources: [broker], result: pass }
+  - { policy: pd-placement-dev, isValidatingPolicy: true, kind: Deployment, resources: [rolled-out], result: pass }
+  - { policy: pd-pod-identity, isValidatingPolicy: true, kind: Deployment, resources: [rolled-out], result: pass }
+  - { policy: pd-image-source, isValidatingPolicy: true, kind: Deployment, resources: [rolled-out], result: pass }
+  - { policy: pd-require-resources, isValidatingPolicy: true, kind: Deployment, resources: [rolled-out], result: pass }
+  - { policy: pd-readonly-rootfs, isValidatingPolicy: true, kind: Deployment, resources: [rolled-out], result: pass }
+  - { policy: pd-service-account, isValidatingPolicy: true, kind: Deployment, resources: [rolled-out], result: pass }

@@ -4,7 +4,8 @@ Node placement by tenant (values `placement`). Per tenant two policies, both sel
                                  With the class it removes spec.priority: the API server has already set 0 there and refuses the pod
                                  if that differs from the class's value; without it, the value is computed again
   pd-placement-<tenant>          ValidatingPolicy (the platform tenant: pd-placement, reporting only unless enforcePlatform): refuses
-                                 everything the mutation cannot correct (other tolerations, a foreign priority class, spec.nodeName)
+                                 everything the mutation cannot correct (other tolerations, a foreign priority class, spec.nodeName
+                                 on a new pod: a running pod has the node the scheduler gave it, so updates are not checked for it)
 The mutation is fail-closed: the pool nodes are tainted, so a pod created without it would stay Pending for ever. Namespaces that
 Kyverno's webhooks skip never reach it (see gitops/kyverno/values.yaml).
 */ -}}
@@ -59,7 +60,7 @@ spec:
 {{- $scope := ternary "platform" "workload" (eq $tenant "platform") }}
 {{- include "pd.vpol" (dict "root" $ "name" (ternary "placement" (printf "placement-%s" $tenant) (eq $tenant "platform")) "scopes" (list $scope)
   "title" (printf "Pods of tenant %s stay on their pool" $tenant)
-  "description" (printf "Pods in namespaces labelled platform.demo/tenant=%s may tolerate only the %s=%s taint, the node-condition taints%s, must not name a node, and may use only the priority classes %s." $tenant $pl.taintKey $t.pool (ternary (printf " and %s" (join ", " $t.tolerationKeys)) "" (not (empty $t.tolerationKeys))) (join ", " $classes))
+  "description" (printf "Pods in namespaces labelled platform.demo/tenant=%s may tolerate only the %s=%s taint, the node-condition taints%s, must not name a node when they are created, and may use only the priority classes %s." $tenant $pl.taintKey $t.pool (ternary (printf " and %s" (join ", " $t.tolerationKeys)) "" (not (empty $t.tolerationKeys))) (join ", " $classes))
   "rules" `- apiGroups: [""]
   apiVersions: ["v1"]
   operations: ["CREATE", "UPDATE"]
@@ -84,7 +85,7 @@ spec:
     only the toleration of the tenant's own pool and the node-condition tolerations are allowed (a toleration of another pool or one
     without a key would let the pod onto other nodes)
 - expression: >-
-    !has(object.spec.nodeName) || object.spec.nodeName == ''
+    request.operation != 'CREATE' || !has(object.spec.nodeName) || object.spec.nodeName == ''
   message: spec.nodeName is not allowed (it skips the scheduler and with it the node taints)
 - expression: >-
     !has(object.spec.priorityClassName) || object.spec.priorityClassName in variables.classes
