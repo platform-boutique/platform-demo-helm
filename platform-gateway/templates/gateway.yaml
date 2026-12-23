@@ -23,6 +23,21 @@ data:
   deployment: |
     spec:
       replicas: {{ $g.replicas }}
+      {{- if gt (int $g.replicas) 1 }}
+      template:
+        spec:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: DoNotSchedule
+              labelSelector:
+                matchLabels:
+                  gateway.networking.k8s.io/gateway-name: {{ $name }}
+              matchLabelKeys: [pod-template-hash]
+  podDisruptionBudget: |
+    spec:
+      maxUnavailable: 1
+      {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway

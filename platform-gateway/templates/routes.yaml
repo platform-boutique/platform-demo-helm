@@ -19,6 +19,9 @@ spec:
             set:
               - { name: X-Forwarded-Proto, value: {{ . | quote }} }
       {{- end }}
+      {{- with $r.timeout }}
+      timeouts: { request: {{ . }} }
+      {{- end }}
       backendRefs:
         - { name: {{ $r.service }}, port: {{ $r.port }} }
 {{- end }}
