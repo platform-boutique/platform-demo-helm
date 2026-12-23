@@ -8,3 +8,6 @@
 - { app: dev-kafka,        chart: strimzi-kafka,    namespace: dev-kafka }
 - { app: stage-kafka,      chart: strimzi-kafka,    namespace: stage-kafka }
 - { app: prod-kafka,       chart: strimzi-kafka,    namespace: prod-kafka }
+# Observability of stage and prod (INFRA-PLAN 5.8): one chart, one instance per stack; dev has none.
+- { app: stage-observability, chart: observability, namespace: stage-monitoring }
+- { app: prod-observability,  chart: observability, namespace: prod-monitoring }

@@ -1,18 +1,19 @@
-# The shop in the PRODUCTION environment (namespace platform-demo; the original name is kept). One line = one Argo CD Application
+# The shop in the PRODUCTION environment, one namespace per service (prod-<app>, INFRA-PLAN MT-1). One line = one Argo CD Application
 # named prod-<app>. chart = directory at the repository root and must equal <app>; the namespace must be declared in
 # ../../clusters/main/values/cluster-bootstrap.yaml (CI checks that and the rest of the wiring, see docs/environments.md).
+# The two in-cluster stores have no namespace of their own: they run next to the one service that uses them.
 # Optional per-entry field:  cluster: <name of a cluster registered in Argo CD>  (default in-cluster) - the hook for moving the shop to
 # its own cluster: register it, then put `cluster:` on every line.
 # The whole environment is switched off by replacing this list with `[]`.
-- { app: product-catalog-db,       chart: product-catalog-db,       namespace: platform-demo }
-- { app: cart-redis,               chart: cart-redis,               namespace: platform-demo }
-- { app: product-catalog-service,  chart: product-catalog-service,  namespace: platform-demo }
-- { app: cart-service,             chart: cart-service,             namespace: platform-demo }
-- { app: currency-service,         chart: currency-service,         namespace: platform-demo }
-- { app: shipping-service,         chart: shipping-service,         namespace: platform-demo }
-- { app: payment-service,          chart: payment-service,          namespace: platform-demo }
-- { app: email-service,            chart: email-service,            namespace: platform-demo }
-- { app: recommendation-service,   chart: recommendation-service,   namespace: platform-demo }
-- { app: ad-service,               chart: ad-service,               namespace: platform-demo }
-- { app: checkout-service,         chart: checkout-service,         namespace: platform-demo }
-- { app: frontend,                 chart: frontend,                 namespace: platform-demo }
+- { app: product-catalog-db,       chart: product-catalog-db,       namespace: prod-product-catalog-service }
+- { app: cart-redis,               chart: cart-redis,               namespace: prod-cart-service }
+- { app: product-catalog-service,  chart: product-catalog-service,  namespace: prod-product-catalog-service }
+- { app: cart-service,             chart: cart-service,             namespace: prod-cart-service }
+- { app: currency-service,         chart: currency-service,         namespace: prod-currency-service }
+- { app: shipping-service,         chart: shipping-service,         namespace: prod-shipping-service }
+- { app: payment-service,          chart: payment-service,          namespace: prod-payment-service }
+- { app: email-service,            chart: email-service,            namespace: prod-email-service }
+- { app: recommendation-service,   chart: recommendation-service,   namespace: prod-recommendation-service }
+- { app: ad-service,               chart: ad-service,               namespace: prod-ad-service }
+- { app: checkout-service,         chart: checkout-service,         namespace: prod-checkout-service }
+- { app: frontend,                 chart: frontend,                 namespace: prod-frontend }

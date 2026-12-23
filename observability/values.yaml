@@ -1,0 +1,175 @@
+# One observability stack (INFRA-PLAN 5.8: OB-2, OB-3, OB-8, I-18). The chart is installed once per environment that has observability
+# (add-ons stage-observability in stage-monitoring and prod-observability in prod-monitoring, clusters/main/addons.yaml). Everything that
+# is the same in both stacks is here; bucket names, volume sizes and requests are in clusters/main/values/<add-on>.yaml.
+# Terraform (infra-terraform) creates the stack namespaces and, in each, the service accounts mimir, loki, tempo and pyroscope with the
+# annotation of the stack's IAM role (it holds the AWS account id). The charts use them and create none.
+#
+# All four backends run as ONE pod each with a volume, on the platform pool, and are multi-tenant (header X-Scope-OrgID, set by the
+# gateway collector, never by an application): the prod stack holds the tenants `prod` and `platform`, the stage stack `stage`.
+# Retention is 7 days in every backend; the buckets expire objects after 14 days as a safety net (infra-terraform).
+# The backends have no login: who may reach them is in platform-network-policies.
+#
+# Services inside the stack namespace (for the collectors and Grafana):
+#   mimir:8080      metrics: push /api/v1/push or /otlp/v1/metrics, query /prometheus
+#   loki:3100       logs: push /loki/api/v1/push or /otlp/v1/logs
+#   tempo:3200      traces: query; OTLP ingest tempo:4317 (gRPC) and :4318 (HTTP)
+#   pyroscope:4040  profiles
+
+# S3 endpoint and region of the buckets (stacks/foundation of infra-terraform). Credentials come from the service accounts (IRSA).
+s3:
+  region: &region us-east-1
+  endpoint: &endpoint s3.us-east-1.amazonaws.com
+
+
+mimir:
+  image:
+    repository: grafana/mimir
+    tag: 3.2.7
+    digest: sha256:f040b3af6573f8f84403888ff121b45f0d981369622a5f93740d157367346fa6
+  # Buckets, one per kind of data (OB-8). Set per stack.
+  buckets: { blocks: "", ruler: "", alertmanager: "" }
+  retention: 7d
+  persistence: { size: 10Gi }
+  resources: {}
+  nodeSelector: &nodeSelector { platform.demo/pool: platform }
+  tolerations: &tolerations
+    - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+  priorityClassName: platform-low
+  # Time to flush recent data to S3 on shutdown (a Spot interruption gives 2 minutes, I-18; a normal restart or destroy gets this).
+  terminationGracePeriodSeconds: 300
+
+loki:
+  fullnameOverride: loki
+  # the upstream charts' images, pinned by digest (the versions of Chart.yaml: bump both together)
+  deploymentMode: Monolithic
+  loki:
+    auth_enabled: true # multi-tenant
+    image:
+      digest: sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    commonConfig:
+      replication_factor: 1
+    schemaConfig:
+      configs:
+        - from: "2026-01-01"
+          store: tsdb
+          object_store: s3
+          schema: v13
+          index: { prefix: index_, period: 24h }
+    storage:
+      type: s3
+      s3:
+        region: *region
+    limits_config:
+      retention_period: 168h
+      allow_structured_metadata: true # trace_id, span_id, pod (5.8.1)
+    compactor:
+      retention_enabled: true
+      delete_request_store: s3
+    ingester:
+      wal:
+        flush_on_shutdown: true
+    analytics:
+      reporting_enabled: false
+  serviceAccount:
+    create: false # Terraform's
+    name: loki
+  singleBinary:
+    replicas: 1
+    persistence:
+      enabled: true
+    nodeSelector: *nodeSelector
+    tolerations: *tolerations
+    priorityClassName: platform-low
+    terminationGracePeriodSeconds: 300
+  # the chart's other deployment modes
+  write: { replicas: 0 }
+  read: { replicas: 0 }
+  backend: { replicas: 0 }
+  gateway: { enabled: false }
+  chunksCache: { enabled: false }
+  resultsCache: { enabled: false }
+  memcached: { enabled: false }
+  lokiCanary: { enabled: false }
+  test: { enabled: false }
+  sidecar:
+    rules: { enabled: false }
+
+tempo:
+  fullnameOverride: tempo
+  tempo:
+    multitenancyEnabled: true
+    reportingEnabled: false
+    tag: 3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
+    retention: 168h
+    receivers:
+      # OTLP; the chart also keeps its jaeger receivers (its templates need them)
+      otlp:
+        protocols:
+          grpc: { endpoint: "0.0.0.0:4317" }
+          http: { endpoint: "0.0.0.0:4318" }
+    storage:
+      trace:
+        backend: s3
+        s3:
+          region: *region
+          endpoint: *endpoint
+        wal: { path: /var/tempo/wal }
+    securityContext:
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      capabilities: { drop: [ALL] }
+  securityContext:
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    runAsNonRoot: true
+    seccompProfile: { type: RuntimeDefault }
+  serviceAccount:
+    create: false # Terraform's
+    name: tempo
+    automountServiceAccountToken: false
+  persistence:
+    enabled: true
+  nodeSelector: *nodeSelector
+  tolerations: *tolerations
+  priorityClassName: platform-low
+
+pyroscope:
+  pyroscope:
+    fullnameOverride: pyroscope
+    image:
+      tag: 2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd
+    extraArgs:
+      log.level: info
+      usage-stats.enabled: "false"
+    serviceAccount:
+      create: false # Terraform's
+      name: pyroscope
+    structuredConfig:
+      multitenancy_enabled: true
+      storage:
+        backend: s3
+        s3:
+          region: *region
+          endpoint: *endpoint
+      limits:
+        retention_period: 168h
+    podSecurityContext:
+      fsGroup: 10001
+      runAsUser: 10001
+      runAsNonRoot: true
+      seccompProfile: { type: RuntimeDefault }
+    securityContext:
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      capabilities: { drop: [ALL] }
+    persistence:
+      enabled: true
+    # the compaction worker writes under /tmp, and the root filesystem is read-only
+    extraVolumes: [{ name: tmp, emptyDir: {} }]
+    extraVolumeMounts: [{ name: tmp, mountPath: /tmp }]
+    podDisruptionBudget: { enabled: false } # one replica: a budget would only block node drains
+    nodeSelector: *nodeSelector
+    tolerations: *tolerations
+    priorityClassName: platform-low
+  alloy: { enabled: false } # the collectors are not part of the stack

@@ -1,0 +1,50 @@
+# The shop of tenant stage: one Argo CD Application per line of envs/stage/workloads.yaml, named stage-<app> (the name must be unique across
+# environments and the Backstage plugins split it at the first dash), in AppProject stage. Adding a workload = one line there (its namespace
+# must be declared in clusters/main/values/cluster-bootstrap.yaml). Promotion = a PR that changes image.tag and image.digest in
+# envs/stage/values/<app>.yaml. Value files, later ones win: envs/common.yaml (only what is identical in every environment),
+# envs/stage/common.yaml (sizing), envs/stage/values/<app>.yaml (per app). The environment is switched off by `[]` in its workloads.yaml.
+# An entry may carry `cluster: <name>` (default in-cluster) for the day the shop moves to its own cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: workloads-stage
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/platform-boutique/platform-demo-helm.git
+        revision: main
+        requeueAfterSeconds: 120
+        files:
+          - path: "envs/stage/workloads.yaml"
+  template:
+    metadata:
+      name: 'stage-{{ .app }}'
+      labels:
+        app.kubernetes.io/part-of: platform-demo
+        platform.demo/env: stage
+        platform.demo/kind: workload
+      finalizers: [resources-finalizer.argocd.argoproj.io]
+    spec:
+      project: stage
+      source:
+        repoURL: https://github.com/platform-boutique/platform-demo-helm.git
+        targetRevision: main
+        path: '{{ .chart }}'
+        helm:
+          releaseName: '{{ .app }}'
+          ignoreMissingValueFiles: true
+          valueFiles:
+            - '../envs/common.yaml'
+            - '../envs/stage/common.yaml'
+            - '../envs/stage/values/{{ .app }}.yaml'
+      destination: { name: '{{ index . "cluster" | default "in-cluster" }}', namespace: '{{ .namespace }}' }
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        # The namespace (labels, tenant) is declared in clusters/main/values/cluster-bootstrap.yaml, not created here.
+        syncOptions: [ServerSideApply=true, PruneLast=true]
+        retry:
+          limit: 6
+          backoff: { duration: 10s, factor: 2, maxDuration: 3m }

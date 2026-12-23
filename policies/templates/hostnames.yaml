@@ -1,0 +1,24 @@
+{{- /*
+Each environment claims only its own hostname (INFRA-PLAN 5.3.2; values `environmentHosts`). Only routes attached to a Gateway: routes
+attached to a Service (the waypoint's) have no hostnames. pd-restrict-route-hostnames (guardrails) holds for every route besides this.
+*/ -}}
+{{- range $tenant, $host := .Values.environmentHosts }}
+{{- include "pd.vpol" (dict "root" $ "name" (printf "environment-hosts-%s" $tenant) "scopes" (list "workload")
+  "title" (printf "Environment %s claims only its own hostname" $tenant)
+  "description" (printf "A route on a Gateway, in a namespace labelled platform.demo/tenant=%s, may name only %s.%s." $tenant $host $.Values.domain)
+  "rules" `- apiGroups: ["gateway.networking.k8s.io"]
+  apiVersions: ["*"]
+  operations: ["CREATE", "UPDATE"]
+  resources: ["httproutes", "grpcroutes"]`
+  "nsSelector" (printf `namespaceSelector:
+  matchLabels: { platform.demo/tenant: %s }` $tenant)
+  "matchConditions" `- name: on-a-gateway
+  expression: >-
+    has(object.spec.parentRefs) && object.spec.parentRefs.exists(p, !has(p.kind) || p.kind == 'Gateway')`
+  "variables" (printf `- name: host
+  expression: "'%s.%s'"` $host $.Values.domain)
+  "validations" `- expression: >-
+    has(object.spec.hostnames) && size(object.spec.hostnames) > 0 && object.spec.hostnames.all(h, h == variables.host)
+  messageExpression: >-
+    'this environment may claim only the hostname ' + variables.host`) }}
+{{- end }}

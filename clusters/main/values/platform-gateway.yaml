@@ -1,4 +1,2 @@
-# Cluster main (AWS). TLS ends at the ALB (Terraform), so the Gateway listens with plain HTTP on the port the ALB forwards to
-# (infra stacks/platform: gateway_port = 8080) and the chart defaults apply (domain platform-demo.click, no HTTPS listener, X-Forwarded-Proto: https).
-listeners:
-  http: 8080
+# Cluster main (AWS). TLS ends at the ALB (Terraform), so the chart defaults apply (domain platform-demo.click, plain HTTP on 80 behind the
+# node ports, X-Forwarded-Proto: https): nothing to set.

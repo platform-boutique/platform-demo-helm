@@ -1,0 +1,5 @@
+apiVersion: v2
+name: karpenter-nodes
+description: Karpenter NodePools and EC2NodeClasses of the pools that get extra Spot capacity (prod, platform)
+type: application
+version: 0.1.0

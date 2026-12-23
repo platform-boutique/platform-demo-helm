@@ -3,6 +3,13 @@
 # Terraform must set the same `server.insecure` (below), or argocd.platform-demo.click redirects in a loop until this file is synced.
 global:
   domain: argocd.platform-demo.click
+  # The platform pool. Argo CD is what installs Istio, so it must also run on nodes that still carry Istio CNI's startup taint (I-13).
+  # Keep in step with Terraform's bootstrap values.
+  nodeSelector:
+    platform.demo/pool: platform
+  tolerations:
+    - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+    - { key: cni.istio.io/not-ready, operator: Exists, effect: NoSchedule }
 
 configs:
   params:

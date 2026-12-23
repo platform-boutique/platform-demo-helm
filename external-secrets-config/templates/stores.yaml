@@ -1,24 +1,36 @@
-# Two stores, one per AWS service. Authentication: the operator's own ServiceAccount token (IRSA); the IAM role can read SSM
-# /platform-demo/* and the RDS master secret, nothing else.
-{{- range $name, $service := dict "aws-parameter-store" "ParameterStore" "aws-secrets-manager" "SecretsManager" }}
+# One store per tenant and AWS service (INFRA-PLAN MT-8). Each signs in with its tenant's ServiceAccount token (IRSA), so it can read only that
+# tenant's secrets: /platform-demo/<env>/* and the Secrets Manager secrets of its own database and cache for dev, stage and prod, the
+# platform's listed paths and the RDS master secret of Backstage for platform. An environment store admits every namespace labelled with its tenant, the platform stores only the listed ones.
+# Kyverno (policies/, secret-store) refuses an ExternalSecret that names another tenant's store.
+# The ServiceAccounts carry the role ARN, so they are not in Git: infra-terraform creates them.
+{{- $stores := list
+  (dict "name" "aws-parameter-store-platform" "service" "ParameterStore" "account" .Values.operator.serviceAccountName "condition" (dict "namespaces" .Values.platformNamespaces))
+  (dict "name" "aws-secrets-manager-platform" "service" "SecretsManager" "account" .Values.operator.serviceAccountName "condition" (dict "namespaces" .Values.platformNamespaces)) }}
+{{- range $env := .Values.environments }}
+{{- $account := printf "%s-%s" $.Values.operator.serviceAccountName $env }}
+{{- $condition := dict "namespaceSelector" (dict "matchLabels" (dict "platform.demo/tenant" $env)) }}
+{{- $stores = append $stores (dict "name" (printf "aws-parameter-store-%s" $env) "service" "ParameterStore" "account" $account "condition" $condition) }}
+{{- $stores = append $stores (dict "name" (printf "aws-secrets-manager-%s" $env) "service" "SecretsManager" "account" $account "condition" $condition) }}
+{{- end }}
+{{- range $store := $stores }}
 ---
 apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
-  name: {{ $name }}
+  name: {{ $store.name }}
   labels: {{- include "esc.labels" $ | nindent 4 }}
   annotations:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   conditions:
-    - namespaces: {{ toJson $.Values.allowedNamespaces }}
+    - {{ toJson $store.condition }}
   provider:
     aws:
-      service: {{ $service }}
+      service: {{ $store.service }}
       region: {{ $.Values.region }}
       auth:
         jwt:
           serviceAccountRef:
-            name: {{ $.Values.operator.serviceAccountName }}
+            name: {{ $store.account }}
             namespace: {{ $.Values.operator.namespace }}
 {{- end }}

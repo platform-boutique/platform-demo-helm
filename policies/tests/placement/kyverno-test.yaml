@@ -6,9 +6,9 @@ policies: [../../.rendered/placement.yaml]
 resources: [resources.yaml]
 values:
   namespaceSelector:
-    - { name: platform-demo, labels: { platform.demo/tenant: prod } }
-    - { name: stage-platform-demo, labels: { platform.demo/tenant: stage } }
-    - { name: dev-platform-demo, labels: { platform.demo/tenant: dev } }
+    - { name: prod-frontend, labels: { platform.demo/tenant: prod } }
+    - { name: stage-frontend, labels: { platform.demo/tenant: stage } }
+    - { name: dev-frontend, labels: { platform.demo/tenant: dev } }
     - { name: argocd, labels: { platform.demo/tenant: platform } }
     - { name: backstage, labels: { platform.demo/tenant: platform } }
 results:
@@ -20,6 +20,8 @@ results:
   # validation: placed pods pass, an unplaced pod passes (the mutation comes first at admission)
   - { policy: pd-placement-prod, kind: Pod, resources: [good-prod, good-unplaced], result: pass }
   - { policy: pd-placement-stage, kind: Pod, resources: [good-stage], result: pass }
+  # only the platform tenant may tolerate Istio CNI's startup taint (Argo CD, External Secrets, Reloader run before it)
+  - { policy: pd-placement-platform, kind: Pod, resources: [good-platform-startup], result: pass }
   # validation: everything that would leave the pool, or take a class that is not the tenant's, fails
   - { policy: pd-placement-dev, kind: Pod, resources: [bad-toleration-all, bad-toleration-prod, bad-toleration-exists, bad-priority-system, bad-priority-prod], result: fail }
-  - { policy: pd-placement-prod, kind: Pod, resources: [bad-toleration-other-key, bad-node-name], result: fail }
+  - { policy: pd-placement-prod, kind: Pod, resources: [bad-toleration-other-key, bad-node-name, bad-toleration-startup], result: fail }

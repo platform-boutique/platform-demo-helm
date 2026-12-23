@@ -1,0 +1,12 @@
+dependencies:
+- name: loki
+  repository: https://grafana-community.github.io/helm-charts
+  version: 22.6.0
+- name: tempo
+  repository: https://grafana-community.github.io/helm-charts
+  version: 3.2.2
+- name: pyroscope
+  repository: https://grafana.github.io/helm-charts
+  version: 2.5.1
+digest: sha256:d1bb9f0781f18651f8310401c6e6d0235f5f6adcba080ea5ddebb7c6574070aa
+generated: "2026-12-23T00:09:42.074734779+01:00"

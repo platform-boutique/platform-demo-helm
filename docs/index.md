@@ -10,7 +10,7 @@ Everything that is deployed: the Helm charts for the platform-demo application (
 <div><span>Deploys with</span><strong>Argo CD</strong><small>ApplicationSets, polled every 2 min</small></div>
 <div><span>Environments</span><strong>dev, stage, prod</strong><small>envs/&lt;env&gt;/, one namespace each</small></div>
 <div><span>Charts</span><strong>12 workloads</strong><small>+ gateway, Dex, Backstage, policies</small></div>
-<div><span>Policies</span><strong>16</strong><small>Kyverno, enforced in the shop namespaces</small></div>
+<div><span>Policies</span><strong>30+</strong><small>Kyverno, enforced in the shop namespaces</small></div>
 </div>
 
 ## Start here

@@ -9,7 +9,7 @@ platform.demo/component: policy
 {{- define "pd.action" -}}
 {{- $root := index . 0 -}}{{- $key := index . 1 -}}{{- $scope := index . 2 -}}
 {{- $a := default $root.Values.defaultAction (get $root.Values.actions $key) -}}
-{{- if and (ne $scope "workload") (not $root.Values.enforcePlatform) -}}{{- $a = "Audit" -}}{{- end -}}
+{{- if and (eq $scope "platform") (not $root.Values.enforcePlatform) -}}{{- $a = "Audit" -}}{{- end -}}
 {{- $a -}}
 {{- end -}}
 
@@ -25,6 +25,22 @@ failurePolicy: Ignore
 {{- end -}}
 {{- end -}}
 
+{{/*
+Names of the namespaces of a scope as a JSON list: args = (root scope). Generated from the namespace list (values `namespaces`, i.e.
+clusters/<cluster>/values/cluster-bootstrap.yaml) by `profile`. The profile is the namespace type and decides the rule set (INFRA-PLAN
+I-09): workload (the service namespaces), kafka, waypoint, platform. The scope `env` is every namespace of an environment (the first
+three), for the rules that hold for all of them.
+*/}}
+{{- define "pd.scope" -}}
+{{- $root := index . 0 -}}{{- $scope := index . 1 -}}
+{{- $names := list -}}
+{{- range $root.Values.namespaces -}}
+{{- $profile := .profile | default "" -}}
+{{- if or (eq $profile $scope) (and (eq $scope "env") (has $profile (list "workload" "kafka" "waypoint"))) -}}{{- $names = append $names .name -}}{{- end -}}
+{{- end -}}
+{{- toJson $names -}}
+{{- end -}}
+
 {{/* namespaceSelector for a scope: args = (root scope). */}}
 {{- define "pd.nsSelector" -}}
 {{- $root := index . 0 -}}{{- $scope := index . 1 -}}
@@ -32,7 +48,7 @@ namespaceSelector:
   matchExpressions:
     - key: kubernetes.io/metadata.name
       operator: In
-      values: {{ toJson (get $root.Values.scopes $scope) }}
+      values: {{ include "pd.scope" (list $root $scope) }}
 {{- end -}}
 
 {{- define "pd.podRules" -}}
@@ -46,7 +62,7 @@ namespaceSelector:
 A ValidatingPolicy rendered once per scope. dict keys:
   root, name, title, description, scopes (list), rules (YAML list), variables (YAML list, optional), validations (YAML list),
   matchConditions (YAML list, optional), clusterWide (bool: no namespaceSelector), nsSelector (raw YAML, overrides), controllers (list, restricts autogen to these pod controllers), background (false: admission only; for rules that use request.userInfo or subresources)
-The workload policy is called pd-<name>, other scopes pd-<name>-<scope>.
+The policy of scope workload or env is called pd-<name>, other scopes pd-<name>-<scope>.
 */}}
 {{- define "pd.vpol" -}}
 {{- $p := . -}}
@@ -55,7 +71,7 @@ The workload policy is called pd-<name>, other scopes pd-<name>-<scope>.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
-  name: pd-{{ $p.name }}{{ if ne $scope "workload" }}-{{ $scope }}{{ end }}
+  name: pd-{{ $p.name }}{{ if not (has $scope (list "workload" "env")) }}-{{ $scope }}{{ end }}
   labels:
     {{- include "pd.labels" $p.root | nindent 4 }}
   annotations:

@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bare
-  namespace: platform-demo
+  namespace: prod-frontend
   labels: { app.kubernetes.io/name: frontend, backstage.io/kubernetes-id: frontend }
 spec:
   automountServiceAccountToken: false

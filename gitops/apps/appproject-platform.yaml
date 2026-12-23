@@ -6,7 +6,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
 spec:
-  description: Platform add-ons (Istio gateways and routes, Dex, Backstage, metrics-server, Strimzi operator, Kafka per environment) and the network policy of the platform namespaces. Namespaces are NOT created here (layer bootstrap does that).
+  description: Platform add-ons (Istio gateways and routes, Dex, Backstage, metrics-server, Strimzi operator, Kafka per environment, observability stacks) and the network policy of the platform namespaces. Namespaces are NOT created here (layer bootstrap does that).
   sourceRepos:
     - https://github.com/platform-boutique/platform-demo-helm.git
     - https://kubernetes-sigs.github.io/metrics-server/
@@ -19,9 +19,9 @@ spec:
     # HTTPRoutes and network policy live next to the services they belong to
     - { name: in-cluster, namespace: argocd }
     - { name: in-cluster, namespace: kube-system }       # metrics-server
-    - { name: in-cluster, namespace: platform-demo }     # routes to the shop's frontend, one per environment namespace
-    - { name: in-cluster, namespace: stage-platform-demo }
-    - { name: in-cluster, namespace: dev-platform-demo }
+    - { name: in-cluster, namespace: prod-frontend }     # routes to the shop's frontend, one per environment
+    - { name: in-cluster, namespace: stage-frontend }
+    - { name: in-cluster, namespace: dev-frontend }
     # Strimzi operator, and its RoleBindings in the namespaces it watches (the three Kafka namespaces)
     - { name: in-cluster, namespace: strimzi-system }
     - { name: in-cluster, namespace: dev-kafka }
@@ -37,6 +37,9 @@ spec:
     - { name: in-cluster, namespace: prod-checkout-service }
     - { name: in-cluster, namespace: prod-order-service }
     - { name: in-cluster, namespace: prod-email-service }
+    # observability stacks (chart observability)
+    - { name: in-cluster, namespace: stage-monitoring }
+    - { name: in-cluster, namespace: prod-monitoring }
   clusterResourceWhitelist:
     - { group: rbac.authorization.k8s.io, kind: ClusterRole }
     - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }

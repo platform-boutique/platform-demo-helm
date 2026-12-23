@@ -7,41 +7,33 @@ region: us-east-1
 # restarts the pods that mount it), long enough not to hit the SSM API limits.
 refreshInterval: 1h
 
-# ServiceAccount of the operator, pre-created by Terraform with the IAM role annotation (IRSA); the stores sign in with its token.
+# ServiceAccount of the operator, pre-created by Terraform with the IAM role annotation (IRSA): the platform stores sign in with its token.
+# The store of environment <env> signs in with <serviceAccountName>-<env> (same namespace, its own role, also Terraform's).
 operator:
   serviceAccountName: external-secrets
   namespace: external-secrets
 
-# Only these namespaces may use the ClusterSecretStores (otherwise any namespace could read /platform-demo/* from SSM).
-allowedNamespaces:
+# Environments with their own stores (aws-parameter-store-<env>, aws-secrets-manager-<env>), open to the namespaces labelled platform.demo/tenant=<env>.
+environments: [dev, stage, prod]
+
+# Namespaces that may use the platform's stores (otherwise any namespace could read the platform's secrets).
+platformNamespaces:
   - backstage
   - sso
   - argocd
   - kyverno
-  - platform-demo
-  - dev-platform-demo
-  - stage-platform-demo
-  # chart strimzi-kafka: the KafkaUser passwords (<env>-kafka) and the credentials of the services that use Kafka (<env>-<service>)
-  - dev-kafka
-  - stage-kafka
-  - prod-kafka
-  - dev-checkout-service
-  - dev-order-service
-  - dev-email-service
-  - stage-checkout-service
-  - stage-order-service
-  - stage-email-service
-  - prod-checkout-service
-  - prod-order-service
-  - prod-email-service
 
 # Prefix of every parameter (Terraform and the people who type the secrets use the same one).
 ssmPrefix: /platform-demo
 
 rds:
-  # The Secrets Manager secret that RDS manages for the master user ({username,password}) is found by this name pattern: its name
-  # (rds!db-<random id>) changes with every new database. Needs secretsmanager:ListSecrets (infra: modules/secrets-access).
+  # The Secrets Manager secret that RDS manages for the master user ({username,password}) has a random name (rds!db-<id>) that changes
+  # with every new database, and there is one per database: it is found by name pattern AND the tag Terraform puts on Backstage's one.
+  # Both, not the tag alone: with a tag-only search External Secrets calls secretsmanager:BatchGetSecretValue, which the role does not
+  # have; with a name pattern it uses ListSecrets and GetSecretValue (infra: modules/secrets-access).
   masterSecretNameRegexp: "^rds!db-"
+  masterSecretTags:
+    platform.demo/db: platform-demo-backstage
   # SSM String parameters written by Terraform: <ssmPrefix>/rds/backstage/{host,port,username}.
   ssmPath: rds/backstage
 
@@ -66,29 +58,30 @@ kyverno:
   dockerhubSecretName: dockerhub-read
 
 # The shop's database credentials (product-catalog-db StatefulSet and product-catalog-service), one Secret per shop environment: the same
-# Secret name in every environment namespace, but each environment reads its OWN Parameter Store entry, so a leaked or rotated dev password
-# says nothing about prod. Only the password is secret. passwordPath is relative to ssmPrefix. The list must name every namespace of
-# envs/<env>/workloads.yaml (CI checks it); a new environment adds one entry here and creates its SecureString by hand (docs/secrets.md).
+# Secret name everywhere, but each environment reads its OWN Parameter Store entry through its own store, so a leaked or rotated dev
+# password says nothing about prod. Only the password is secret. passwordPath is relative to ssmPrefix and must start with the environment.
+# CI checks the list against envs/<env>/workloads.yaml; a new environment adds one entry here and creates its SecureString by hand
+# (docs/secrets.md).
 shop:
   enabled: true
   secretName: product-catalog-db-credentials
   database: product_catalog
   user: catalog_user
   environments:
-    - { name: prod,  namespace: platform-demo,       passwordPath: product-catalog-db/postgres-password }
-    - { name: stage, namespace: stage-platform-demo, passwordPath: stage/product-catalog-db/postgres-password }
-    - { name: dev,   namespace: dev-platform-demo,   passwordPath: dev/product-catalog-db/postgres-password }
+    - { name: prod,  namespace: prod-product-catalog-service,  passwordPath: prod/product-catalog-db/postgres-password }
+    - { name: stage, namespace: stage-product-catalog-service, passwordPath: stage/product-catalog-db/postgres-password }
+    - { name: dev,   namespace: dev-product-catalog-service,   passwordPath: dev/product-catalog-db/postgres-password }
 
 # The databases of inventory-, order-, review- and user-service (in-cluster StatefulSets, like product-catalog-db): one Secret per database and
-# environment, the password from its own SecureString <ssmPrefix>/[<env>/]<name>/postgres-password (prod has no env segment). OFF until the 12
+# environment in the service's namespace, the password from its own SecureString <ssmPrefix>/<env>/<name>/postgres-password. OFF until the 12
 # SecureStrings exist (docs/secrets.md): an ExternalSecret whose parameter is missing stays unhealthy and would turn this Application red.
 shopDatabases:
   enabled: false
   databases:
-    - { name: inventory-db, database: inventory, user: inventory }
-    - { name: order-db,     database: orders,    user: orders }
-    - { name: review-db,    database: reviews,   user: reviews }
-    - { name: user-db,      database: users,     user: users }
+    - { name: inventory-db, service: inventory-service, database: inventory, user: inventory }
+    - { name: order-db,     service: order-service,     database: orders,    user: orders }
+    - { name: review-db,    service: review-service,    database: reviews,   user: reviews }
+    - { name: user-db,      service: user-service,      database: users,     user: users }
 
 # Grafana is not deployed on AWS (yet): its OIDC client secret and the Backstage Grafana token are only read when this is true.
 grafana:

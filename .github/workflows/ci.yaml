@@ -104,8 +104,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build chart dependencies (file:// sub-charts)
+      - name: Build chart dependencies (file:// sub-charts and the upstream charts of observability)
         run: |
+          # `helm dependency build` needs every remote repository of a Chart.yaml to be known
+          helm repo add grafana https://grafana.github.io/helm-charts
+          helm repo add grafana-community https://grafana-community.github.io/helm-charts
           # Every chart except the umbrella first, then the umbrella (it packages the others).
           for dir in */; do
             chart=${dir%/}
@@ -141,10 +144,8 @@ jobs:
           helm template platform-demo ./platform-demo -f platform-demo/values-prod.yaml \
             --set product-catalog-db.auth.existingSecret=s > rendered/umbrella-prod.yaml
           helm template platform-gateway ./platform-gateway > rendered/gateway.yaml
-          # Not an environment add-on (its own Argo CD Application, project `secrets`): rendered here so kubeconform checks the ExternalSecrets.
-          helm template external-secrets-config ./external-secrets-config > rendered/external-secrets-config.yaml
           # Every workload and add-on of every environment, rendered the way the ApplicationSets do (plus the layers'
-          # single-chart Applications: cluster-bootstrap, platform-network-policies). Fails when an app's namespace is undeclared.
+          # single-chart Applications: cluster-bootstrap, platform-network-policies, istiod, external-secrets-config). Fails when an app's namespace is undeclared.
           python3 .github/scripts/render-envs.py rendered
           wc -l rendered/*.yaml
 
@@ -321,8 +322,11 @@ jobs:
           tar -xzf kyverno.tgz kyverno
           sudo install -m 0755 kyverno /usr/local/bin/kyverno
 
-      - name: Build chart dependencies (file:// sub-charts)
+      - name: Build chart dependencies (file:// sub-charts and the upstream charts of observability)
         run: |
+          # `helm dependency build` needs every remote repository of a Chart.yaml to be known
+          helm repo add grafana https://grafana.github.io/helm-charts
+          helm repo add grafana-community https://grafana-community.github.io/helm-charts
           for dir in */; do
             chart=${dir%/}
             [ -f "$chart/Chart.yaml" ] || continue

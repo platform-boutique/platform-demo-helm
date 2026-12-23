@@ -15,9 +15,9 @@
 # every deploy, so its id is not in Git: it is looked up by its Name tag (vpcTags; Terraform names the VPC `platform-demo`). To use an id
 # instead, replace vpcTags by `vpcId: vpc-...`.
 #
-# IRSA: the role comes from infra-terraform (module alb, P2-07): output `load_balancer_controller_role_arn`, role name
-# `platform-demo-load-balancer-controller`, trusting system:serviceaccount:kube-system:aws-load-balancer-controller and allowed to
-# register targets in the two gateway target groups only. REPLACE <ACCOUNT_ID> with the AWS account id.
+# IRSA: infra-terraform creates the ServiceAccount kube-system/aws-load-balancer-controller (the chart's default name) with the annotation
+# of the role `platform-demo-load-balancer-controller` (module alb, P2-07), which may register targets in the two gateway target groups
+# only. The chart must not create it, so no account id is in Git.
 #
 # The chart creates its webhook certificate with genCA, i.e. a new one at every render: Argo CD must not compare the Secret and the
 # webhook configurations' caBundle, or it shows OutOfSync forever.
@@ -42,10 +42,8 @@ spec:
         region: us-east-1
         vpcTags: { Name: platform-demo }
         serviceAccount:
-          create: true
+          create: false
           name: aws-load-balancer-controller
-          annotations:
-            eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/platform-demo-load-balancer-controller
         replicaCount: 1
         hostNetwork: true
         dnsPolicy: ClusterFirstWithHostNet

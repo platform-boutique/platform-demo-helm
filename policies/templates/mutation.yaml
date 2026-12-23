@@ -38,7 +38,7 @@ spec:
   expression: '!has(object.spec.automountServiceAccountToken)'`
   "patch" `Object{ spec: Object.spec{ automountServiceAccountToken: false } }`) }}
 
-{{- include "pd.mpol" (dict "root" . "scope" "workload" "name" "default-seccomp-workload"
+{{- include "pd.mpol" (dict "root" . "scope" "env" "name" "default-seccomp-workload"
   "title" "Default seccomp profile"
   "description" "Adds seccompProfile RuntimeDefault to pods that do not set one."
   "conditions" `- name: unset

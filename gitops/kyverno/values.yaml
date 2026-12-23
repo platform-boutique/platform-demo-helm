@@ -3,12 +3,14 @@
 
 # Placement (INFRA-PLAN 5.2): the platform pool. Kyverno's own namespace is skipped by its webhooks (below), so the policies in
 # policies/templates/placement.yaml never reach these pods: they carry their placement themselves. The values are the ones the policy
-# gives the platform tenant (policies/values.yaml `placement`); the class is created by cluster-bootstrap.
+# gives the platform tenant (policies/values.yaml `placement`); the class is created by cluster-bootstrap. Kyverno is synced before Istio
+# CNI (mesh layer), so it also tolerates the nodes' startup taint (I-13).
 global:
   nodeSelector:
     platform.demo/pool: platform
   tolerations:
     - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+    - { key: cni.istio.io/not-ready, operator: Exists, effect: NoSchedule }
   priorityClassName: platform-high
 
 # Only the admission, background and reports controllers are needed. Cleanup policies are not used yet.
@@ -59,6 +61,15 @@ reportsController:
           verbs: [get, list, watch]
         - apiGroups: [cilium.io]
           resources: [ciliumnetworkpolicies, ciliumclusterwidenetworkpolicies]
+          verbs: [get, list, watch]
+        - apiGroups: [external-secrets.io]
+          resources: [externalsecrets, secretstores]
+          verbs: [get, list, watch]
+        - apiGroups: [security.istio.io]
+          resources: [peerauthentications]
+          verbs: [get, list, watch]
+        - apiGroups: [gateway.networking.k8s.io]
+          resources: [grpcroutes]
           verbs: [get, list, watch]
 
 features:

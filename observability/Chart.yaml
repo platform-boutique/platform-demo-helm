@@ -1,0 +1,16 @@
+apiVersion: v2
+name: observability
+description: One observability stack (Mimir, Loki, Tempo, Pyroscope), each monolithic with one copy and a volume, data in S3.
+type: application
+version: 0.1.0
+# Upstream charts pinned to exact versions. Mimir has no monolithic upstream chart: it is templates/mimir.yaml here.
+dependencies:
+  - name: loki
+    version: 22.6.0 # Loki 3.7.11
+    repository: https://grafana-community.github.io/helm-charts
+  - name: tempo
+    version: 3.2.2 # Tempo 3.1.2
+    repository: https://grafana-community.github.io/helm-charts
+  - name: pyroscope
+    version: 2.5.1 # Pyroscope 2.5.1
+    repository: https://grafana.github.io/helm-charts

@@ -1,21 +1,22 @@
 {{- if .Values.baseline.enabled }}
+{{- range $type, $cfg := .Values.baseline.types }}
 ---
 apiVersion: policies.kyverno.io/v1
 kind: GeneratingPolicy
 metadata:
-  name: pd-namespace-baseline
+  name: pd-namespace-baseline{{ if ne $type "workload" }}-{{ $type }}{{ end }}
   labels:
-    {{- include "pd.labels" . | nindent 4 }}
+    {{- include "pd.labels" $ | nindent 4 }}
   annotations:
-    policies.kyverno.io/title: "Every workload namespace gets quota, default limits and default-deny"
-    policies.kyverno.io/description: "For namespaces labelled platform.demo/profile=workload: a ResourceQuota, a LimitRange (defaults for containers that declare nothing) and a default-deny CiliumNetworkPolicy, so a pod without its own policy can neither be reached nor reach anything. Kept in sync with this policy."
+    policies.kyverno.io/title: {{ printf "Every %s namespace gets quota and default limits%s" $type (ternary " and default-deny" "" $cfg.defaultDeny) | quote }}
+    policies.kyverno.io/description: {{ printf "For namespaces labelled platform.demo/profile=%s: a ResourceQuota and a LimitRange (defaults for containers that declare nothing)%s. Kept in sync with this policy." $type (ternary ", and a default-deny CiliumNetworkPolicy, so a pod without its own policy can neither be reached nor reach anything" "" $cfg.defaultDeny) | quote }}
 spec:
   evaluation:
     synchronize: { enabled: true }
     generateExisting: { enabled: true }
   matchConstraints:
     objectSelector:
-      matchLabels: { platform.demo/profile: workload }
+      matchLabels: { platform.demo/profile: {{ $type }} }
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
@@ -35,10 +36,10 @@ spec:
             namespace: (( variables.nsName ))
           spec:
             hard:
-              pods: {{ .Values.baseline.quota.pods | quote }}
-              requests.cpu: {{ .Values.baseline.quota.requestsCpu | quote }}
-              requests.memory: {{ .Values.baseline.quota.requestsMemory | quote }}
-              limits.memory: {{ .Values.baseline.quota.limitsMemory | quote }}
+              pods: {{ $cfg.quota.pods | quote }}
+              requests.cpu: {{ $cfg.quota.requestsCpu | quote }}
+              requests.memory: {{ $cfg.quota.requestsMemory | quote }}
+              limits.memory: {{ $cfg.quota.limitsMemory | quote }}
           ---
           apiVersion: v1
           kind: LimitRange
@@ -48,8 +49,9 @@ spec:
           spec:
             limits:
               - type: Container
-                defaultRequest: {{ toJson .Values.baseline.limitRange.defaultRequest }}
-                default: {{ toJson .Values.baseline.limitRange.default }}
+                defaultRequest: {{ toJson $cfg.limitRange.defaultRequest }}
+                default: {{ toJson $cfg.limitRange.default }}
+          {{- if $cfg.defaultDeny }}
           ---
           apiVersion: cilium.io/v2
           kind: CiliumNetworkPolicy
@@ -61,4 +63,6 @@ spec:
             endpointSelector: {}
             ingress: [{}]
             egress: [{}]
+          {{- end }}
+{{- end }}
 {{- end }}
