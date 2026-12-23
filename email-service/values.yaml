@@ -67,6 +67,11 @@ env:
   PYROSCOPE_ADDR: "{{ .Values.global.monitoring.pyroscopeAddr }}"
 
 secretEnv: []
+
+# Parameter Store name of the comma separated addresses SES may send to. Set: an ExternalSecret creates the Secret ses-allowed-recipients.
+sesAllowedRecipients:
+  parameter: ""
+
 extraEnv: []
 envFrom: []
 

@@ -129,6 +129,9 @@ topologySpreadConstraints:
     labelSelector:
       matchLabels:
         {{- include "platform-common.selectorLabels" $ | nindent 8 }}
+    {{- with .matchLabelKeys }}
+    matchLabelKeys: {{ toJson . }}
+    {{- end }}
   {{- end }}
 {{- end }}
 {{- end -}}
