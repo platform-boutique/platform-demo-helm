@@ -1,3 +1,3 @@
 image:
-  tag: "sha-d0028b7"
-  digest: sha256:9aca922e68b874ebef16ee5b6f1c0bc235644f861b354ac2f74d6631725d1e3d   # v1.0.8
+  tag: "sha-048ef29"
+  digest: sha256:187558ded2f10f459a9b749c517d883a226b6a349e3f4690f4e397a1a8fc071d   # v1.0.9
