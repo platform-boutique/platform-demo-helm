@@ -13,8 +13,8 @@ the Gateway, External Secrets, ...) exists once, in namespaces without a prefix,
 | Size | one replica per service, no HPA/PDB (`envs/prod/common.yaml`, written out explicitly) | one replica (`envs/stage/common.yaml`) | one replica (`envs/dev/common.yaml`) |
 
 ```
-envs/common.yaml              only what is identical in every environment (mutual authentication)
-envs/<env>/common.yaml        sizing of the environment: replicas, HPA, PDB, topology spread
+envs/common.yaml              only what is identical in every environment (network policy type, AWS API names)
+envs/<env>/common.yaml        sizing of the environment (replicas, HPA, PDB, topology spread) and the facts of its network walls
 envs/<env>/workloads.yaml     the app list: { app, chart, namespace }   (app == chart directory name)
 envs/<env>/values/<app>.yaml  what differs: image.tag + image.digest, plus app-specific settings
 clusters/main/addons.yaml     the platform's own apps (Gateway, Dex, Backstage)
@@ -44,10 +44,14 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
 
 ## Isolation
 
-- **Network:** Kyverno generates a default-deny `CiliumNetworkPolicy` into every service namespace (`platform.demo/profile: workload`). The
-  allow rules each chart brings select pods of their own namespace only. With one namespace per service **they admit no calls between
-  services, and the short service names (`cart-service:7070`) no longer resolve**: the static walls and the per-environment addresses
-  (INFRA-PLAN 5.4.1, P4) are still to be written. `product-catalog-db` and `cart-redis` are in the namespace of the service that uses them.
+- **Network:** static walls in Cilium (INFRA-PLAN 5.4.1). Kyverno generates a default-deny `CiliumNetworkPolicy` into every service
+  namespace (`platform.demo/profile: workload`), and every service chart adds the walls of its environment (`platform-common`): in and out
+  only within the namespaces of the same `platform.demo/tenant`, on the mesh port 15008, plus DNS. What a service needs beyond that it
+  switches on in `networkPolicy.walls` (`gateway`, `database`, `cache`, `kafka`, `aws`); the names behind the last ones are in
+  `envs/common.yaml` and `envs/<env>/common.yaml`. Database, cache and AWS APIs are selected by DNS name (the AWS names resolve to VPC
+  interface endpoints). Kafka's side is in chart `strimzi-kafka`. Who may call whom inside an environment is for the mesh and **not
+  written yet** (P4-03), and the short service names (`cart-service:7070`) no longer resolve across namespaces until the services get
+  per-environment addresses (P4-01). `product-catalog-db` and `cart-redis` are in the namespace of the service that uses them.
 - **Policy:** the policed namespaces are generated from the namespace list (`cluster-bootstrap`); its `profile` is the namespace type
   (`workload`, `kafka`, `waypoint`) and decides the rule set and the quota.
 - **Mesh:** every one of these namespaces is in Istio ambient, with no opt-out; waypoints and access rules are still to come (P4).

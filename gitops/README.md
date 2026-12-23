@@ -35,7 +35,7 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 | mesh / 10 | `istiod` | `mesh` | The control plane, from the vendored chart `istiod/` (upstream 1.32.2 plus a host-network switch) with `clusters/main/values/istiod.yaml`: profile ambient, node network, platform pool, `meshConfig.defaultHttpRetryPolicy.attempts: 0`, untaint controller | The node agents need istiod; Healthy only with a Ready pod |
 | mesh / 20 | `istio-cni` | `mesh` | The CNI node agent (DaemonSet, every node, tolerates all taints; chart `istio/cni` 1.32.2) | Redirects enrolled pods' traffic to ztunnel; istiod removes the startup taint when it is Ready |
 | mesh / 30 | `ztunnel` | `mesh` | The per-node proxy (DaemonSet, every node, tolerates all taints; chart `istio/ztunnel` 1.32.2) | Last: needs istiod for certificates and the CNI agent for redirection |
-| platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system (the Istio gateway `other` is the way in); ingress rules of the observability backends | Rules exist before the pods |
+| platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system (the Istio gateway `other` is the way in), strimzi-system and the prod gateway; the kubelet probe rule of meshed pods; ingress rules of the observability backends | Rules exist before the pods |
 | platform / 5 | `aws-load-balancer-controller` | `lb-controller` | AWS Load Balancer Controller (chart 3.8.0) in `kube-system`, on the host network (webhooks 9444); registers nodes in Terraform's target groups; no Ingress, no load balancers | The `TargetGroupBinding` CRD and webhooks before the gateways' bindings (wave 10) |
 | platform / 5 | `strimzi-operator` | `platform` | Strimzi cluster operator (chart 1.4.0, `strimzi.io/charts`) in `strimzi-system`, on the platform pool, watching `dev-kafka`, `stage-kafka`, `prod-kafka`, with Strimzi's generated NetworkPolicies off (they block the mesh port 15008) | The Kafka CRDs and the operator must exist before the Kafka resources of the add-ons (wave 10) |
 | platform / 5 | `karpenter` | `karpenter` | Karpenter (chart 1.15.5, `oci://public.ecr.aws/karpenter`) in `karpenter`, on the platform pool | The NodePool and EC2NodeClass CRDs before `karpenter-nodes` |
@@ -87,19 +87,19 @@ Namespaces `argocd`, `external-secrets` (ServiceAccount `external-secrets` with 
 
 All namespaces are declared in [`clusters/main/values/cluster-bootstrap.yaml`](../clusters/main/values/cluster-bootstrap.yaml): Pod Security level, Kyverno profile (`workload` for the shop) and tenant (`prod`, `stage`, `dev`, `platform`). Spot interruption of the node that hosts the only Kyverno replica is mitigated by two replicas on two different nodes (host port 9443); with one node left, the second replica stays Pending and the PDB blocks a drain.
 
-## Mutual authentication (SPIRE) and network policy
+## Network policy
 
-Shop services use CiliumNetworkPolicy with `authentication.mode: required` between services (`networkPolicy.cilium.authentication: required`, stated in `envs/common.yaml`); Kyverno generates a default-deny per service namespace (`<env>-<app>`). The allow rules a chart brings still select pods of the policy's own namespace only, so since each service has its own namespace they admit no calls between services until the walls are rewritten (INFRA-PLAN P4-02); dev, stage and prod cannot reach each other (and a pod in one environment is a different Cilium/SPIFFE identity from the same service in another, because the namespace is part of the identity). The Gateway (host network, entity `ingress`) is never asked to authenticate. Platform namespaces get plain identity-based policy from `platform-network-policies` (no mutual authentication: Dex and Backstage are reached by browsers through the Gateway).
+Cilium keeps static walls, one set per environment; who may call whom inside an environment is for Istio (not written yet). Shop services bring their walls with their chart (`platform-common`, facts in `envs/`), on top of the default-deny Kyverno generates per service namespace (`<env>-<app>`): nothing passes between dev, stage and prod, and a service reaches its own environment (mesh port 15008), DNS and what it switches on (database, cache, Kafka, AWS APIs). Kafka's rules are in chart `strimzi-kafka`, those of the platform namespaces and the prod gateway, and the rule that admits kubelet probes of meshed pods (`169.254.7.127`), in `platform-network-policies`.
 
 ### After the first real deploy: verify
 
 ```bash
 kubectl -n argocd get applications                      # all Synced / Healthy
-cilium status --wait                                     # Cilium and Operator OK; "Encryption: Wireguard"; "Mutual authentication" enabled
+cilium status --wait                                     # Cilium and Operator OK
 kubectl -n platform-demo exec deploy/frontend -- true    # refused (break-glass policy) - expected
 kubectl get externalsecrets -A                           # all SecretSynced / Ready
 kubectl get vpol,mpol,ivpol,gpol                         # all READY
-kubectl -n kube-system exec ds/cilium -- cilium-dbg monitor --type drop    # on a node; nothing unexpected for argocd, sso, backstage, gateway-system (there is no Hubble)
+kubectl -n kube-system exec ds/cilium -- cilium-dbg monitor --type drop    # on a node; nothing unexpected (there is no Hubble)
 kubectl -n istio-system get pods -o wide; kubectl get nodes -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints[*].key   # ztunnel and the CNI agent on every node; no cni.istio.io/not-ready left
 kubectl get gateways,targetgroupbindings -A              # both gateways Programmed; one binding per gateway
 policies/tests/live/adversarial.sh                       # live admission suite

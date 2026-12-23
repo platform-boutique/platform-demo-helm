@@ -1,8 +1,3 @@
 image:
   tag: "sha-d0028b7"
   digest: sha256:9aca922e68b874ebef16ee5b6f1c0bc235644f861b354ac2f74d6631725d1e3d   # v1.0.8
-networkPolicy:
-  ingress:
-    from: []
-    fromNamespaces: []           # chart default names ingress-nginx; not used here
-    fromEntities: [ingress]      # Cilium's Gateway (Envoy) is the only way in

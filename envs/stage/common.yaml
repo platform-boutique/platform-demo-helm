@@ -1,5 +1,15 @@
 # Sizing of the STAGE shop (applied to every app of the environment, before values/<app>.yaml). Small profile, same as
 # platform-demo/values-dev.yaml: one replica, no HPA/PDB/spread (two Spot nodes, one namespace quota). Non-prod stays at one replica.
+global:
+  environment: stage
+  # Facts of this environment for the static walls (platform-common).
+  walls:
+    # DNS names of the environment's database and cache (Terraform creates both as platform-demo-stage; the rest of the name is random).
+    databaseHost: "platform-demo-stage.*.us-east-1.rds.amazonaws.com"
+    cacheHost: "platform-demo-stage-*.serverless.use1.cache.amazonaws.com"
+    gateway: { namespace: gateway-system, name: other }   # the gateway that routes to this environment's frontend
+  monitoring:
+    namespace: stage-monitoring   # the environment's observability stack
 replicaCount: 1
 autoscaling: { enabled: false }
 podDisruptionBudget: { enabled: false }

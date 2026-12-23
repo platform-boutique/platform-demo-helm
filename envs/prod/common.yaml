@@ -1,6 +1,16 @@
 # Sizing of the PROD shop (applied to every app of the environment, before values/<app>.yaml). Written out explicitly: today production runs
 # the same small profile as dev and stage (one replica, no HPA/PDB/spread). Raising redundancy for production (replicaCount, autoscaling,
 # podDisruptionBudget, topologySpread) is a change to THIS file only; dev and stage cannot be affected.
+global:
+  environment: prod
+  # Facts of this environment for the static walls (platform-common).
+  walls:
+    # DNS names of the environment's database and cache (Terraform creates both as platform-demo-prod; the rest of the name is random).
+    databaseHost: "platform-demo-prod.*.us-east-1.rds.amazonaws.com"
+    cacheHost: "platform-demo-prod-*.serverless.use1.cache.amazonaws.com"
+    gateway: { namespace: prod-gateway, name: prod }   # the gateway that routes to this environment's frontend
+  monitoring:
+    namespace: prod-monitoring   # the environment's observability stack
 replicaCount: 1
 autoscaling: { enabled: false }
 podDisruptionBudget: { enabled: false }

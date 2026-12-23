@@ -3,10 +3,10 @@
 # environments at once, prod included, so anything that may ever differ per environment belongs in envs/<env>/common.yaml.
 global:
   networkPolicy:
-    type: cilium        # CiliumNetworkPolicy with SPIFFE/SPIRE mutual authentication (see platform-common)
-# Mutual authentication is ON (the chart default, stated here on purpose): every rule between two services requires a SPIFFE identity.
-# It needs SPIRE, which Terraform installs with Cilium; gitops/layers/bootstrap restarts Cilium once SPIRE is up, before this layer syncs.
-# The rules select pods of the policy's OWN namespace (see platform-common), so dev, stage and prod cannot talk to each other.
-networkPolicy:
-  cilium:
-    authentication: required
+    type: cilium        # CiliumNetworkPolicy: the static walls of platform-common (INFRA-PLAN 5.4.1)
+  walls:
+    # AWS APIs that a service with `networkPolicy.walls.aws` may call over HTTPS. Both names are the private DNS names of
+    # VPC interface endpoints (Terraform), so this traffic stays in the VPC (INFRA-PLAN I-10). The SES API endpoint's name
+    # is email.<region>.api.aws, not the SDK's default: a caller sets AWS_ENDPOINT_URL_SESV2 (envs/prod/values/email-service.yaml).
+    awsHosts: [email.us-east-1.api.aws, sts.us-east-1.amazonaws.com]
+    kafkaCluster: shop   # `clusterName` of chart strimzi-kafka

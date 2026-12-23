@@ -52,7 +52,11 @@ topic:
   partitions: 6
   retentionMs: 86400000       # 1 day (KF-5)
 
+# Namespace of the Strimzi cluster operator: the network walls let it reach the brokers (templates/networkpolicy.yaml).
+operatorNamespace: strimzi-system
+
 # The services that talk to Kafka. One KafkaUser each (never shared), ACLs as below, namespace <env>-<service> (I-11) unless given.
+# The network walls admit exactly these namespaces to the brokers.
 #   access     producer: Write and Describe on the topic.
 #              consumer: Read and Describe on the topic and Read on the group (default group = the service name, as in the services).
 # No Create right for anyone: a service cannot create topics (KF-3).

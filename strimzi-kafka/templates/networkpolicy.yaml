@@ -1,0 +1,131 @@
+{{- /*
+The walls of <env>-kafka (INFRA-PLAN 5.4.1). Strimzi's own NetworkPolicies are switched off, so these are the only rules here.
+Default deny, then:
+  brokers          in: the brokers, the Entity Operator, the cluster operator, the services of `clients`
+                   out: the brokers, DNS, the Kubernetes API (they read their certificates from Secrets)
+  Entity Operator  in: nothing
+                   out: the brokers, DNS, the Kubernetes API
+The namespace is in the mesh, so traffic arrives in a tunnel on port 15008 and the port inside it is not visible to Cilium. The real
+ports are listed as well: they keep the rules right if Kafka has to leave the mesh (I-24).
+Kubelet probes: the cluster-wide policy of chart platform-network-policies. The operator's own side (strimzi-system) is there too.
+*/ -}}
+{{- $v := .Values }}
+{{- $ns := include "sk.ns" . }}
+{{- $brokers := printf "%s-kafka" $v.clusterName }}
+{{- $entityOperator := printf "%s-entity-operator" $v.clusterName }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: Default deny in both directions; the other policies of this namespace add what Kafka needs.
+  endpointSelector: {}
+  ingress: [{}]
+  egress: [{}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kafka-brokers
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: Who may reach the brokers of this environment, and what they may reach.
+  endpointSelector:
+    matchLabels:
+      strimzi.io/name: {{ $brokers }}
+  ingress:
+    # each other: KRaft controller quorum (9090), replication (9091)
+    - fromEndpoints:
+        - matchLabels:
+            strimzi.io/name: {{ $brokers }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+            - { port: "9090", protocol: TCP }
+            - { port: "9091", protocol: TCP }
+    # topics and users
+    - fromEndpoints:
+        - matchLabels:
+            strimzi.io/name: {{ $entityOperator }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+            - { port: "9091", protocol: TCP }
+    # the cluster operator: controllers (9090), admin client (9091), KafkaAgent (8443)
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ $v.operatorNamespace }}
+            strimzi.io/kind: cluster-operator
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+            - { port: "9090", protocol: TCP }
+            - { port: "9091", protocol: TCP }
+            - { port: "8443", protocol: TCP }
+    # the services of `clients`, on the TLS listener
+    - fromEndpoints:
+        {{- range $c := $v.clients }}
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ include "sk.clientNs" (dict "root" $ "client" $c) }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+            - { port: "9093", protocol: TCP }
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+    - toEntities: [kube-apiserver]
+    - toEndpoints:
+        - matchLabels:
+            strimzi.io/name: {{ $brokers }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+            - { port: "9090", protocol: TCP }
+            - { port: "9091", protocol: TCP }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kafka-entity-operator
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: The Topic and User Operator reconcile KafkaTopic and KafkaUser resources against the brokers.
+  endpointSelector:
+    matchLabels:
+      strimzi.io/name: {{ $entityOperator }}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+    - toEntities: [kube-apiserver]
+    - toEndpoints:
+        - matchLabels:
+            strimzi.io/name: {{ $brokers }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+            - { port: "9091", protocol: TCP }

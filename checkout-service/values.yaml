@@ -163,6 +163,8 @@ topologySpread:
 # Zero-trust networking: only the listed callers may connect, only the listed dependencies may be reached.
 networkPolicy:
   enabled: true
+  walls:               # static walls (cilium type, see platform-common): beyond the environment's mesh and DNS
+    kafka: true       # the environment's Kafka brokers
   ingress:
     from: [frontend]          # service names in this namespace
     fromNamespaces: []

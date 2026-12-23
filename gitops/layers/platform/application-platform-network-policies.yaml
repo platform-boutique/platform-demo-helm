@@ -1,4 +1,4 @@
-# Default-deny + explicit allow rules for argocd, sso, backstage and gateway-system (chart platform-network-policies/).
+# Default-deny + explicit allow rules for the platform namespaces and the prod gateway (chart platform-network-policies/).
 # Wave 0 of the platform layer: the rules exist before the add-ons' pods start. Inside the chart the allow rules are wave 0 and the
 # default-deny wave 1, so Argo CD never loses its own connections while the policy is applied.
 apiVersion: argoproj.io/v1alpha1

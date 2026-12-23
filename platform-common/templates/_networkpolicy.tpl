@@ -1,7 +1,7 @@
 {{/*
 Network policy entry point. networkPolicy.type (or global.networkPolicy.type) selects the implementation:
   kubernetes (default)  a standard networking.k8s.io/v1 NetworkPolicy, works on any CNI that enforces it
-  cilium                a CiliumNetworkPolicy with the same inputs plus mutual authentication (see _ciliumnetworkpolicy.tpl)
+  cilium                a CiliumNetworkPolicy: the static walls of an environment (see _ciliumnetworkpolicy.tpl, other inputs)
 */}}
 {{- define "platform-common.networkpolicy" -}}
 {{- $global := (.Values.global | default dict) -}}

@@ -1,20 +1,34 @@
-# Network policy for the platform namespaces, in one place so that "who may talk to whom" is reviewed together.
-# The shop namespaces (<env>-<app>) are different: Kyverno generates its default-deny, every service chart brings its own allow rules with
-# SPIFFE mutual authentication (platform-common). Platform components talk to the outside world and to each other through the
-# Istio gateway, so they get plain identity-based rules, no mutual authentication.
+# Network policy for the platform namespaces (and the prod gateway), in one place so that it is reviewed together.
+# The shop namespaces (<env>-<app>) are different: Kyverno generates their default-deny and every service chart brings the static walls of its
+# environment (platform-common). Kafka's rules (<env>-kafka) are in chart strimzi-kafka.
 
 # Namespaces that get a default-deny (ingress and egress) policy. Pods there can neither be reached nor reach anything until a rule below allows it.
-defaultDeny: [argocd, sso, backstage, gateway-system]
+defaultDeny: [argocd, sso, backstage, gateway-system, prod-gateway, strimzi-system]
 
 # The VPC. The Backstage database (RDS) has an address in it; the pod CIDR (10.244.0.0/16) is separate, so this does not open the cluster.
 vpcCidr: 10.0.0.0/16
 databasePort: 5432
 
 # The Istio gateway of everything but prod (chart platform-gateway: gateway `other` in gateway-system). Its pods are the only way in to the
-# platform namespaces below. The prod gateway is in a prod namespace and gets its walls with the environment's (P3).
+# platform namespaces below.
 gateway:
   namespace: gateway-system
   name: other
+
+# The prod gateway belongs to the prod environment: its routes reach prod only (chart platform-gateway: gateway `prod` in prod-gateway).
+prodGateway:
+  enabled: true
+  namespace: prod-gateway
+  name: prod
+
+# Kubelet probes of meshed pods, cluster-wide (every default deny needs it, the shop's included).
+ambientProbes:
+  enabled: true
+
+# The Strimzi cluster operator (gitops/layers/platform/application-strimzi-operator.yaml).
+strimziOperator:
+  enabled: true
+  namespace: strimzi-system
 
 # Per-namespace rules; set enabled: false to leave a namespace on default-deny only (or, with defaultDeny, to remove its policies).
 argocd:
