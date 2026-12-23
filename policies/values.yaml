@@ -215,6 +215,9 @@ placement:
 # kubectl exec / attach / debug into workload pods is refused unless the pod carries this annotation set to "true".
 breakGlass:
   annotation: platform.demo/break-glass
+  # Tenants whose shop namespaces are open to `kubectl exec` without it (INFRA-PLAN 5.3.1: developers get a shell in dev). attach and
+  # debug containers still need it. Who may exec at all is RBAC's (cluster-bootstrap `access`).
+  execTenants: [dev]
 
 # Defaults generated into every namespace of a type (label platform.demo/profile): a ResourceQuota and a LimitRange sized by type
 # (INFRA-PLAN MT-3; generous at first, numbers after the load test), and for service namespaces a default-deny CiliumNetworkPolicy.

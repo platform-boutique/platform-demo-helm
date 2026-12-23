@@ -89,9 +89,17 @@
     request.userInfo.username + ' may not ' + request.operation.lowerAscii() + ' ' + request.resource.resource +
     ' here; network policy, mesh rules and routing change through Git (Argo CD) or a cluster admin'`) }}
 
+{{- /* The shop namespaces where `kubectl exec` needs no break-glass (values breakGlass.execTenants), by name like every other scope. */ -}}
+{{- $openExec := list -}}
+{{- range .Values.namespaces -}}
+{{- if and (has (.profile | default "") (list "workload" "kafka" "waypoint")) (has (.tenant | default "") $.Values.breakGlass.execTenants) -}}
+{{- $openExec = append $openExec .name -}}
+{{- end -}}
+{{- end -}}
+
 {{- include "pd.vpol" (dict "root" . "name" "no-exec-without-break-glass" "scopes" (list "env") "background" false
   "title" "No exec / attach / debug into workloads without break-glass"
-  "description" (printf "kubectl exec, attach and ephemeral debug containers are refused in workload namespaces unless the pod carries the annotation %s=true, set deliberately for the duration of an incident." .Values.breakGlass.annotation)
+  "description" (printf "kubectl exec, attach and ephemeral debug containers are refused in workload namespaces unless the pod carries the annotation %s=true, set deliberately for the duration of an incident. kubectl exec alone needs no annotation in the shop namespaces of: %s." .Values.breakGlass.annotation (join ", " .Values.breakGlass.execTenants))
   "rules" `- apiGroups: [""]
   apiVersions: ["v1"]
   operations: ["CONNECT"]
@@ -100,6 +108,9 @@
   apiVersions: ["v1"]
   operations: ["UPDATE"]
   resources: ["pods/ephemeralcontainers"]`
+  "matchConditions" (printf `- name: not-an-open-shell
+  expression: >-
+    !(request.subResource == 'exec' && request.namespace in %s)` (toJson $openExec))
   "variables" (printf `- name: pod
   expression: >-
     request.subResource == 'ephemeralcontainers'
