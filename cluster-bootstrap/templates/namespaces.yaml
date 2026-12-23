@@ -20,6 +20,9 @@ metadata:
     {{- with .tenant }}
     platform.demo/tenant: {{ . }}
     {{- end }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
     argocd.argoproj.io/sync-options: Prune=false,Delete=false

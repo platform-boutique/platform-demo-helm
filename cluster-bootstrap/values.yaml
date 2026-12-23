@@ -9,6 +9,7 @@
 #                the Kyverno rule set and the quota (policies/), and every type but platform is in the Istio ambient mesh.
 #   tenant       prod | stage | dev | platform (label platform.demo/tenant). Kyverno derives the node pool, the toleration and the priority
 #                class of every pod from it (policies/, values `placement`). "" = no label = Kyverno does not place the pods.
+#   labels       further labels (a map), e.g. istio.io/dataplane-mode: ambient for a platform namespace that is in the mesh.
 # Every namespace carries Prune=false,Delete=false: removing an entry (or switching off a layer) must never delete a namespace and with
 # it a PersistentVolumeClaim. Namespaces Terraform already created (argocd, external-secrets) are simply adopted: Argo CD adds the labels.
 namespaces: []

@@ -26,7 +26,8 @@ namespaces:
   - { name: prod-gateway, podSecurity: baseline, tenant: prod }        # the prod gateway (prod pool: the tenant places it)
   - { name: sso, podSecurity: baseline, profile: platform, tenant: platform }
   - { name: backstage, podSecurity: baseline, profile: platform, tenant: platform }
-  - { name: strimzi-system, podSecurity: restricted, tenant: platform }   # Strimzi operator (chart from gitops/layers/platform)
+  # Strimzi operator (chart from gitops/layers/platform); in the mesh like the brokers it manages (INFRA-PLAN I-02)
+  - { name: strimzi-system, podSecurity: restricted, tenant: platform, labels: { istio.io/dataplane-mode: ambient } }
   # The shop (INFRA-PLAN MT-1): per environment one namespace per service (<env>-<app>), one for Kafka (<env>-kafka, chart strimzi-kafka)
   # and one for the waypoint (<env>-waypoint, empty until the mesh rules arrive). `profile` is the namespace type: the Kyverno rule set,
   # the quota and the mesh enrolment follow from it (policies/). The databases of the cluster (product-catalog-db, cart-redis) live in the

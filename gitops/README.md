@@ -1,6 +1,6 @@
 # GitOps: how Argo CD deploys this repository
 
-After `terraform apply` the cluster contains Cilium (with SPIRE mutual authentication and WireGuard), the EBS CSI driver, CoreDNS, a default `gp3` StorageClass, the namespaces `argocd`, `external-secrets` and `karpenter`, the service accounts that carry an IAM role (External Secrets, Karpenter, AWS Load Balancer Controller), **Argo CD** (chart `argo/argo-cd` 10.10.0, bootstrap values only), and two objects Terraform creates from [`bootstrap/root.yaml`](bootstrap/root.yaml): the AppProject `platform-admin` and the Application `platform-root`. **Everything else comes from this repository**, through an app-of-apps with five layers. Nothing is applied by hand.
+After `terraform apply` the cluster contains Cilium (with SPIRE mutual authentication and WireGuard), the EBS CSI driver, CoreDNS, a default `gp3` StorageClass, the namespaces `argocd`, `external-secrets` and `karpenter`, the service accounts that carry an IAM role (External Secrets, Karpenter, AWS Load Balancer Controller), **Argo CD** (chart `argo/argo-cd` 10.10.0, bootstrap values only), and two objects Terraform creates from [`bootstrap/root.yaml`](bootstrap/root.yaml): the AppProject `platform-admin` and the Application `platform-root`. **Everything else comes from this repository**, through an app-of-apps with five layers, of which the fifth, the shop, is switched off for now. Nothing is applied by hand.
 
 ```
 platform-root  (Terraform; path gitops/apps)
@@ -14,9 +14,11 @@ platform-root  (Terraform; path gitops/apps)
  |-- layer-platform   (wave 20)  gitops/layers/platform
  |     |-- platform-network-policies (0) -> aws-load-balancer-controller (5) + strimzi-operator (5) + karpenter (5) -> platform-addons ApplicationSet (10) + metrics-server (10) + karpenter-nodes (10) -> argocd (20)
  |     |                                     `-- platform-gateway, dex, backstage, dev-/stage-/prod-kafka   (clusters/main/addons.yaml)
- `-- layer-workloads  (wave 20)  gitops/layers/workloads
+ `-- layer-workloads  (wave 20)  gitops/layers/workloads        OFF: there is no apps/layer-workloads.yaml
        `-- workloads-dev, -stage, -prod ApplicationSets -> <env>-<app> x 12 each   (envs/<env>/workloads.yaml)
 ```
+
+**The shop layer is off** until the services can find each other across their `<env>-<app>` namespaces (INFRA-PLAN phase P4): a deploy brings up the platform only. To switch it on, restore `apps/layer-workloads.yaml` from the Git history. Its rows below describe the layer once it is back.
 
 ## Layers, waves, why this order
 
@@ -61,7 +63,7 @@ Generated Applications (ApplicationSets) cannot be ordered against each other - 
 
 - **Add a shop app or a platform add-on:** one line in `envs/<env>/workloads.yaml` (every environment that should run it) or `clusters/main/addons.yaml` (`{ app, chart, namespace }`), values in `envs/<env>/values/<app>.yaml` or `clusters/main/values/<app>.yaml`. *The namespace must be declared in `clusters/main/values/cluster-bootstrap.yaml`* (with its labels): the ApplicationSets do not create namespaces, so an undeclared one fails the sync, and CI (`render-envs.py`, `inject-namespaces.py`) fails the pull request first. A new shop app also needs its name in `policies/values.yaml` (`identity.workloads`); step by step in [docs/environments.md](../docs/environments.md).
 - **Add a cluster-level piece:** a file in `gitops/layers/<layer>/` with a `argocd.argoproj.io/sync-wave` annotation; pick the layer by what it needs.
-- **Switch a layer off:** one shop environment: replace the list in `envs/<env>/workloads.yaml` with `[]`; the whole shop: delete `apps/layer-workloads.yaml`. Namespaces are never pruned (`Prune=false,Delete=false`), so PVCs survive.
+- **Switch a layer off:** delete its `apps/layer-<name>.yaml` (the shop: `apps/layer-workloads.yaml`). Do not empty a list in `envs/<env>/workloads.yaml`: CI reads the environments' namespaces from it and fails. Namespaces are never pruned (`Prune=false,Delete=false`), so PVCs survive.
 - **A new shop environment:** `envs/<new>/workloads.yaml` + `values/`, plus its namespace in the lists that CI cross-checks; the checklist is in [docs/environments.md](../docs/environments.md). Application names are `<env>-<app>`, so they never clash.
 - **Another cluster:** to target one, register it in Argo CD and put `cluster: <name>` on the entries (the ApplicationSets read it, default `in-cluster`), then add the destinations to the projects. The platform of a second cluster gets its own `clusters/<name>/` directory (the add-ons ApplicationSet already reads `clusters/*/addons.yaml`; give its Applications a name prefix then, see the comment in `applicationset-addons.yaml`).
 - **Promote or roll back an image:** the pipeline runs in the application repository (its Publish run): after a merge it opens the dev pull request here, then waits for one click per environment (GitHub environments `stage` and `prod` of that repository) and opens the stage and prod pull requests. Each promotion changes `image.tag` and `image.digest` in `envs/<env>/values/<app>.yaml` and passes the normal checks (required check: `gate`). The manual forms here are Actions -> *Promote* (several apps at once, optional `version`) and *Rollback*. See [docs/promote.md](../docs/promote.md). A new service must also be added to the `app` options of both manual workflows (CI tells you the exact line).

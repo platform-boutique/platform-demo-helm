@@ -25,7 +25,8 @@ It also fails (with ::error:: lines) when
   - an ExternalSecret uses a store that is not its tenant's, or an environment reads a parameter outside <ssmPrefix>/<env>/;
   - Kafka (add-ons of the chart strimzi-kafka and the Strimzi operator Application) is not wired completely: a namespace it writes to
     is missing from allowedNamespaces of external-secrets-config or from the AppProject `platform`, the operator does not watch exactly
-    the Kafka namespaces, or the brokers are placed on another node pool or priority class than the tenant of their namespace gets.
+    the Kafka namespaces, or the brokers are placed on another node pool or priority class than the tenant of their namespace gets;
+  - a shop namespace or the Strimzi operator's namespace is rendered without the mesh label istio.io/dataplane-mode=ambient.
 """
 import glob
 import os
@@ -378,6 +379,21 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
             error(f"{OPERATOR_APP}: nodeSelector and priorityClassName must equal the placement of tenant '{declared.get(dest, {}).get('tenant')}' ({plat.get('pool')}, {plat.get('priorityClass')})")
         if src["repoURL"] not in load("gitops/apps/appproject-platform.yaml")["spec"]["sourceRepos"]:
             error(f"gitops/apps/appproject-platform.yaml: sourceRepos does not list {src['repoURL']} (the Strimzi operator chart)")
+
+# The mesh (I-02): what cluster-bootstrap renders enrols every shop namespace and the Strimzi operator's.
+for cluster_dir in sorted(glob.glob("clusters/*/")):
+    cluster = os.path.basename(cluster_dir.rstrip("/"))
+    rendered_file = os.path.join(out, f"cluster-{cluster}-cluster-bootstrap.yaml")
+    if not os.path.exists(rendered_file):
+        continue  # no list for this cluster, or the render failed: already an error
+    operator_ns = load(OPERATOR_APP)["spec"]["destination"]["namespace"] if os.path.exists(OPERATOR_APP) else None
+    for d in yaml.safe_load_all(open(rendered_file)):
+        if not d or d.get("kind") != "Namespace":
+            continue
+        name, labels = d["metadata"]["name"], d["metadata"].get("labels", {})
+        in_mesh = labels.get("platform.demo/profile") in NAMESPACE_PROFILES or name == operator_ns
+        if in_mesh and labels.get("istio.io/dataplane-mode") != "ambient":
+            error(f"clusters/{cluster}/values/cluster-bootstrap.yaml: namespace '{name}' must be in the mesh (label istio.io/dataplane-mode=ambient)")
 
 # AppProject destinations (cluster `in-cluster` unless an entry names another one, which the projects must then list explicitly).
 for project, needs, apps_of in (("platform", "the shop routes", "frontend"), ("secrets", "the shop credentials", "product-catalog-db")):
