@@ -166,6 +166,7 @@ protectedChanges:
   groups:
     - system:masters
     - kubeadm:cluster-admins
+    - platform-boutique:platform-admin   # the access role (cluster-bootstrap `access`): cluster-admin, so an admin here too
 
 # Node placement (INFRA-PLAN NP-2, NP-3, NP-8). Every namespace carries platform.demo/tenant (cluster-bootstrap). Pods created in a
 # tenant's namespaces get the nodeSelector, the toleration and the priority class of that tenant; any other toleration, another

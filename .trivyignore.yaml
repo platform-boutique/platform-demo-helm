@@ -7,6 +7,12 @@ misconfigurations:
       False positive. Trivy matches the word `clientSecret` in Dex's ConfigMap, but the value is `$GITHUB_CLIENT_SECRET`: a reference to an
       environment variable that Dex expands at start from the Secret (secretRef in the Deployment). No secret is stored in the ConfigMap, and
       Dex has no other way to name the key.
+  - id: KSV-0053
+    paths:
+      - "**/cluster-main-cluster-bootstrap.yaml"
+    statement: >-
+      Accepted. The access role `developer` has a shell in dev (INFRA-PLAN 5.3.1): `pd-access-develop` is bound in the dev namespaces
+      only, and Kyverno still refuses exec into a pod without the break-glass annotation.
 
   # istiod (chart istiod/, rendered as cluster-main-istiod.yaml): the findings below are what a service-mesh control plane is. The
   # chart is upstream's, the cluster roles are the ones Istio documents, and Argo CD project `mesh` is the only place they are applied.

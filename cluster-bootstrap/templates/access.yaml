@@ -1,0 +1,156 @@
+{{- /* The access roles in Kubernetes (values `access`). Argo CD holds the same table in its own terms (gitops/argocd/values.yaml). */ -}}
+
+{{- /* What "read" covers: no Secrets and no pod logs, which is why the built-in ClusterRole `view` (it has the logs) is not used. */ -}}
+{{- define "access.view" -}}
+- apiGroups: [""]
+  resources: [pods, services, endpoints, configmaps, events, serviceaccounts, persistentvolumeclaims, resourcequotas, limitranges]
+  verbs: [get, list, watch]
+- apiGroups: [apps]
+  resources: [deployments, replicasets, statefulsets, daemonsets, controllerrevisions]
+  verbs: [get, list, watch]
+- apiGroups: [batch]
+  resources: [jobs, cronjobs]
+  verbs: [get, list, watch]
+- apiGroups: [autoscaling]
+  resources: [horizontalpodautoscalers]
+  verbs: [get, list, watch]
+- apiGroups: [policy]
+  resources: [poddisruptionbudgets]
+  verbs: [get, list, watch]
+- apiGroups: [discovery.k8s.io]
+  resources: [endpointslices]
+  verbs: [get, list, watch]
+- apiGroups: [events.k8s.io]
+  resources: [events]
+  verbs: [get, list, watch]
+- apiGroups: [metrics.k8s.io]
+  resources: [pods]
+  verbs: [get, list]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, watch]
+- apiGroups: [cilium.io]
+  resources: [ciliumnetworkpolicies, ciliumendpoints]
+  verbs: [get, list, watch]
+- apiGroups: [gateway.networking.k8s.io]
+  resources: [gateways, httproutes]
+  verbs: [get, list, watch]
+- apiGroups: [security.istio.io]
+  resources: [authorizationpolicies, peerauthentications]
+  verbs: [get, list, watch]
+- apiGroups: [networking.istio.io]
+  resources: [destinationrules]
+  verbs: [get, list, watch]
+- apiGroups: [external-secrets.io]
+  resources: [externalsecrets, secretstores]
+  verbs: [get, list, watch]
+- apiGroups: [kafka.strimzi.io]
+  resources: [kafkas, kafkanodepools, kafkatopics, kafkausers]
+  verbs: [get, list, watch]
+- apiGroups: [core.strimzi.io]
+  resources: [strimzipodsets]
+  verbs: [get, list, watch]
+- apiGroups: [wgpolicyk8s.io]
+  resources: [policyreports]
+  verbs: [get, list, watch]
+{{- end -}}
+
+{{- define "access.logs" -}}
+- apiGroups: [""]
+  resources: [pods/log]
+  verbs: [get]
+{{- end -}}
+
+{{- /* A restart by hand. Not `patch` on Deployments: whoever may change a pod template may mount any Secret of the namespace. */ -}}
+{{- define "access.operate" -}}
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [delete]
+{{- end -}}
+
+{{- /* `get` is the websocket form of exec, `create` the older one (and the one newer API servers check for both). */ -}}
+{{- define "access.develop" -}}
+- apiGroups: [""]
+  resources: [pods/exec]
+  verbs: [get, create]
+{{- end -}}
+
+{{- $levels := list "view" "logs" "operate" "develop" }}
+{{- range $i, $level := $levels }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pd-access-{{ $level }}
+  labels: { app.kubernetes.io/part-of: platform-demo }
+rules:
+  {{- range $included := slice $levels 0 (add1 $i | int) }}
+  {{- include (printf "access.%s" $included) $ | nindent 2 }}
+  {{- end }}
+{{- end }}
+---
+# What "read" means for the platform on top of `view`: the cluster-wide objects and the platform's own resources.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pd-access-view-cluster
+  labels: { app.kubernetes.io/part-of: platform-demo }
+rules:
+  - apiGroups: [""]
+    resources: [namespaces, nodes, persistentvolumes]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes]
+    verbs: [get, list]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [scheduling.k8s.io]
+    resources: [priorityclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [argoproj.io]
+    resources: [applications, applicationsets, appprojects]
+    verbs: [get, list, watch]
+  - apiGroups: [policies.kyverno.io]
+    resources: [validatingpolicies, mutatingpolicies, generatingpolicies, imagevalidatingpolicies, policyexceptions]
+    verbs: [get, list, watch]
+  - apiGroups: [wgpolicyk8s.io]
+    resources: [clusterpolicyreports]
+    verbs: [get, list, watch]
+  - apiGroups: [karpenter.sh]
+    resources: [nodepools, nodeclaims]
+    verbs: [get, list, watch]
+{{- range $binding := list
+    (dict "name" "pd-platform-admin" "role" "cluster-admin" "group" .Values.access.groups.platformAdmin)
+    (dict "name" "pd-viewer" "role" "pd-access-view" "group" .Values.access.groups.viewer)
+    (dict "name" "pd-viewer-cluster" "role" "pd-access-view-cluster" "group" .Values.access.groups.viewer) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $binding.name }}
+  labels: { app.kubernetes.io/part-of: platform-demo }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ $binding.role }} }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: {{ $binding.group | quote }} }
+{{- end }}
+{{- /* developer and operator: only the namespaces of the environments, by the tenant of each. The level is part of the name because
+       roleRef cannot be changed: another level is a new binding and Argo CD prunes the old one. */ -}}
+{{- range $ns := .Values.namespaces }}
+{{- if has ($ns.profile | default "") (list "workload" "kafka" "waypoint") }}
+{{- range $role, $perEnvironment := $.Values.access.environments }}
+{{- with index $perEnvironment $ns.tenant }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pd-{{ $role }}-{{ . }}
+  namespace: {{ $ns.name }}
+  labels: { app.kubernetes.io/part-of: platform-demo }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pd-access-{{ . }} }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: {{ index $.Values.access.groups $role | quote }} }
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

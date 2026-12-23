@@ -1,4 +1,4 @@
-# First layer: the namespaces and the priority classes.
+# First layer: the namespaces, the priority classes and the access roles.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -7,11 +7,17 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
 spec:
-  description: Namespaces with their labels and the PriorityClasses. Source is this repository only.
+  description: Namespaces with their labels, the PriorityClasses and the access roles (RBAC). Source is this repository only.
   sourceRepos:
     - https://github.com/platform-boutique/platform-demo-helm.git
+  # The release lives in kube-system; the access roles add a RoleBinding in every namespace of an environment, and RoleBindings are the
+  # only namespaced objects this project may create. ("*" gives nothing that the ClusterRoleBindings below do not.)
   destinations:
-    - { name: in-cluster, namespace: kube-system }      # where the Application's release lives; the chart has no namespaced objects
+    - { name: in-cluster, namespace: "*" }
   clusterResourceWhitelist:
     - { group: "", kind: Namespace }
     - { group: scheduling.k8s.io, kind: PriorityClass }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+  namespaceResourceWhitelist:
+    - { group: rbac.authorization.k8s.io, kind: RoleBinding }

@@ -47,7 +47,7 @@ Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, wai
 
 Generated Applications (ApplicationSets) cannot be ordered against each other - the controller creates them, a sync does not - so the shop's services and the add-ons rely on retries until their dependencies are up (as before).
 
-**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace and PriorityClass), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `mesh` (Istio: CRDs, cluster roles, webhook configurations; destination `istio-system` only), `lb-controller` (the Load Balancer Controller: CRDs, cluster roles, webhooks; destination `kube-system` only), `karpenter` (Karpenter: CRDs, cluster roles, NodePools, EC2NodeClasses), `platform` (namespaced add-on resources, the Strimzi CRDs, incl. the gateways' Gateways, routes and bindings in `gateway-system` and `prod-gateway`, the two ClusterRoles Dex/Backstage need and the metrics-server `APIService`; **no Namespace rights**), `dev`, `stage`, `prod` (one per tenant: namespaced resources in that environment's service namespaces only, no cluster-wide objects, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
+**Projects (least privilege).** `platform-admin` (Argo CD itself and the layer definitions, cluster-admin, unchanged and mirrored by Terraform), `bootstrap` (Namespace, PriorityClass and the access roles: ClusterRoles, their bindings, RoleBindings), `secrets` (the two operators, CRDs and webhooks), `security` (Kyverno and the policies), `mesh` (Istio: CRDs, cluster roles, webhook configurations; destination `istio-system` only), `lb-controller` (the Load Balancer Controller: CRDs, cluster roles, webhooks; destination `kube-system` only), `karpenter` (Karpenter: CRDs, cluster roles, NodePools, EC2NodeClasses), `platform` (namespaced add-on resources, the Strimzi CRDs, incl. the gateways' Gateways, routes and bindings in `gateway-system` and `prod-gateway`, the two ClusterRoles Dex/Backstage need and the metrics-server `APIService`; **no Namespace rights**), `dev`, `stage`, `prod` (one per tenant: namespaced resources in that environment's service namespaces only, no cluster-wide objects, no quota or LimitRange changes). The layer Applications themselves are in `platform-admin`: anyone who may create Applications in the `argocd` namespace can name any project, so only the leaf projects carry the restrictions.
 
 ## Istio ambient (layer `mesh`)
 
@@ -134,7 +134,23 @@ kubectl -n argocd annotate application <name> argocd.argoproj.io/refresh=hard --
 argocd app diff <name> --core        # CLI in "core" mode talks to the cluster directly (set the kubectl namespace to argocd)
 ```
 
-Git is polled every 2 minutes. There are no local accounts (`admin` is disabled): people sign in through Dex with GitHub, members of `platform-boutique:maintainers` administer, everyone else is read-only.
+Git is polled every 2 minutes. There are no local accounts (`admin` is disabled): people sign in through Dex with GitHub, and what they may do follows from their teams (below).
+
+## Access roles
+
+One role per GitHub team of `platform-boutique` (`platform-admin`, `developer`, `operator`, `viewer`). A person in several teams gets the sum, so the admin team wins; someone in none of them gets nothing.
+
+| Role | dev | stage | prod | platform |
+|---|---|---|---|---|
+| platform-admin | all | all | all | all |
+| developer | deploy, restart, logs, shell | read, logs | read | none |
+| operator | read | deploy, restart, logs | deploy, restart, logs | none |
+| viewer | read | read | read | read |
+
+Everyone but platform-admin: no Secrets, no shell into stage or prod, no hand changes to network walls, access rules or quotas (Git only).
+
+- **Argo CD** (`argocd/values.yaml`, `configs.rbac`): deploy is Sync, restart is the Restart action of a Deployment or StatefulSet. The environments are the AppProjects `dev`, `stage`, `prod`; every other project is platform, which includes the Kafka of each environment. The web terminal is off, so there is no shell here.
+- **Kubernetes** (`../cluster-bootstrap/`, values `access`): the same teams by group name. Restart is deleting a pod, shell is `kubectl exec`, and exec still needs the break-glass annotation on the pod ([policies](../policies/README.md#break-glass)). **Nothing signs in to the API with these groups yet**: EKS has to be told to, in Terraform. Until then only IAM identities reach it.
 
 ## Secrets
 
