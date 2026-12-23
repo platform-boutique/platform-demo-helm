@@ -73,6 +73,10 @@ reportsController:
           verbs: [get, list, watch]
 
 features:
+  # controller-runtime's own metrics listen on 8080 by default, which istiod holds on the node's network: the admission replica that shares
+  # its node would crash loop. Nothing reads them (Kyverno's metrics are on the metering port, 8000).
+  controllerRuntimeMetrics:
+    bindAddress: "0"
   # PolicyExceptions are honoured only when created in the kyverno namespace (i.e. by whoever administers Kyverno),
   # never from the workload namespaces they would exempt.
   policyExceptions:
