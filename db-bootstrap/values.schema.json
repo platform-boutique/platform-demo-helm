@@ -30,12 +30,13 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["secret", "database", "user"],
+        "required": ["secret", "database", "user", "service"],
         "additionalProperties": false,
         "properties": {
           "secret": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
           "database": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*$" },
-          "user": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*$" }
+          "user": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*$" },
+          "service": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
         }
       }
     },

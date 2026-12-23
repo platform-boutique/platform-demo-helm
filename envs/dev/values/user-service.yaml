@@ -1,3 +1,14 @@
 image:
   tag: "sha-fb1b7c0"
   digest: sha256:3960f668750372a3d2109e0761a94c4c9208637148f47326990275b75710484c
+
+# The database is RDS (INFRA-PLAN 5.7): DATABASE_URL (TLS, verify-full) and the CA bundle come from chart db-bootstrap.
+env:
+  DATABASE_URL: null          # the chart's address of the in-cluster database
+secretEnv:
+  - { name: DATABASE_URL, secretName: database-credentials, key: DATABASE_URL }
+initContainers: []           # no wait for the in-cluster database
+volumes:
+  - { name: database-ca, configMap: { name: database-ca } }
+volumeMounts:
+  - { name: database-ca, mountPath: /etc/database-ca, readOnly: true }

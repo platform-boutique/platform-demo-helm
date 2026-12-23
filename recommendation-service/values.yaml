@@ -65,7 +65,7 @@ env:
   SERVICE_VERSION: "{{ .Chart.AppVersion }}"
   PORT: "8080"
   PYROSCOPE_ADDR: "{{ .Values.global.monitoring.pyroscopeAddr }}"
-  PRODUCT_CATALOG_SERVICE_ADDR: "product-catalog-service:3550"
+  PRODUCT_CATALOG_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "product-catalog-service" "port" 3550) }}'
 
 secretEnv: []
 extraEnv: []
@@ -98,8 +98,8 @@ resources:
 # Pod/container hardening (restricted Pod Security Standard).
 podSecurityContext:
   runAsNonRoot: true
-  runAsUser: 100
-  runAsGroup: 101
+  runAsUser: 10001
+  runAsGroup: 10001
   seccompProfile:
     type: RuntimeDefault
 securityContext:

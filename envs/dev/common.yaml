@@ -8,6 +8,8 @@ global:
     databaseHost: "platform-demo-dev.*.us-east-1.rds.amazonaws.com"
     cacheHost: "platform-demo-dev-*.serverless.use1.cache.amazonaws.com"
     gateway: { namespace: gateway-system, name: other }   # the gateway that routes to this environment's frontend
+env:
+  OTEL_SDK_DISABLED: "true"   # dev has no observability (OB-1): no traces, metrics, log push or profiling
 replicaCount: 1
 autoscaling: { enabled: false }
 podDisruptionBudget: { enabled: false }

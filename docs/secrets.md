@@ -9,7 +9,7 @@ flowchart LR
   RDS[("RDS platform-demo-backstage")] -->|"managed master password<br/>rotated every 7 days"| SM[("Secrets Manager")]
   SSM --> ESO["External Secrets Operator<br/>(IRSA role, read only)"]
   SM --> ESO
-  ESO --> K["Kubernetes Secrets<br/>backstage-secrets, dex-secrets,<br/>argocd-oidc, dockerhub-read,<br/>product-catalog-db-credentials (x3)"]
+  ESO --> K["Kubernetes Secrets<br/>backstage-secrets, dex-secrets,<br/>argocd-oidc, dockerhub-read,<br/>product-catalog-db-credentials (stage, prod),<br/>cache-credentials (dev)"]
   K --> W["Backstage, Dex, Argo CD, Kyverno"]
   R["Reloader"] -.->|"restart on change"| W
 ```
@@ -60,7 +60,8 @@ written by `infra/terraform` and must not be edited by hand.
 | `/platform-demo/backstage/auth-session-secret` | `backstage/backstage-secrets` `AUTH_SESSION_SECRET` | Backstage (OAuth handshake session) | typed | `openssl rand -base64 32` |
 | `/platform-demo/prod/product-catalog-db/postgres-password` | `prod-product-catalog-service/product-catalog-db-credentials` `POSTGRES_PASSWORD` (`POSTGRES_DB` and `POSTGRES_USER` are plain values in the same Secret) | the **prod** shop database and product-catalog-service | typed | `openssl rand -hex 32` |
 | `/platform-demo/stage/product-catalog-db/postgres-password` | `stage-product-catalog-service/product-catalog-db-credentials` `POSTGRES_PASSWORD` | the **stage** shop database and product-catalog-service | typed | `openssl rand -hex 32` (a different value than prod) |
-| `/platform-demo/dev/product-catalog-db/postgres-password` | `dev-product-catalog-service/product-catalog-db-credentials` `POSTGRES_PASSWORD` | the **dev** shop database and product-catalog-service | typed | `openssl rand -hex 32` (a different value than prod) |
+| `/platform-demo/dev/{product-catalog-db,review-db,user-db,order-db,inventory-db,email-db,payment-db}/postgres-password` (7 SecureStrings) | `dev-<service>/database-credentials` `DATABASE_URL` and `dev-db-bootstrap/db-bootstrap` | the role of that database in dev's RDS and the service that connects with it (chart `db-bootstrap`) | typed | `openssl rand -hex 32` (a different value each) |
+| `/platform-demo/dev/valkey/{host,port,username}` and the Secrets Manager secret `platform-demo/dev/valkey` | `dev-cart-service/cache-credentials` `REDIS_ADDR` | cart-service (chart `external-secrets-config`, `cache`) | Terraform | (String parameters; the password is generated) |
 | `/platform-demo/{prod,stage,dev}/inventory-db/postgres-password` | `<env>-inventory-service/inventory-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the inventory-db StatefulSet and inventory-service of each environment | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
 | `/platform-demo/{prod,stage,dev}/order-db/postgres-password` | `<env>-order-service/order-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the order-db StatefulSet and order-service of each environment | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
 | `/platform-demo/{prod,stage,dev}/review-db/postgres-password` | `<env>-review-service/review-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the review-db StatefulSet and review-service of each environment | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
@@ -84,8 +85,9 @@ databases and users in the environment's RDS ([db-bootstrap](../db-bootstrap/REA
 
 The four rows `<name>-db/postgres-password` (12 SecureStrings: 4 databases x prod, stage, dev) are read by `external-secrets-config/templates/shop-databases.yaml`, which is OFF (`shopDatabases.enabled: false`) until they all exist; switching it on earlier would leave 12 unhealthy ExternalSecrets.
 
-Each shop environment reads its own parameter (the list `shop.environments` in `external-secrets-config/values.yaml`; every path starts with the
-environment name), so a leaked or rotated dev password says nothing about prod. All three parameters
+Stage and prod, which have no RDS yet, still read their in-cluster database password through the list `shop.environments` in
+`external-secrets-config/values.yaml` (every path starts with the environment name, so a leaked or rotated dev password says nothing
+about prod). Both parameters
 must exist before the first sync of the security layer finishes, like the others: an ExternalSecret is Healthy only once its Secret exists.
 The Secret has the same name in every environment, so the charts need no per-environment setting. A new shop environment adds one
 entry to that list and one more SecureString (see [Environments](environments.md)).

@@ -1,3 +1,11 @@
 image:
   tag: "sha-869b64e"
   digest: sha256:45f0971cce136b36fb796a0d4eb1eaafda7f03d4d163d672b5383a9356259363
+
+# The database is RDS (INFRA-PLAN 5.7): DATABASE_URL (TLS, verify-full) and the CA bundle come from chart db-bootstrap.
+secretEnv:
+  - { name: DATABASE_URL, secretName: database-credentials, key: DATABASE_URL }
+volumes:
+  - { name: database-ca, configMap: { name: database-ca } }
+volumeMounts:
+  - { name: database-ca, mountPath: /etc/database-ca, readOnly: true }
