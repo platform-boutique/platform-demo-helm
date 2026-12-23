@@ -237,15 +237,21 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
     # every ExternalSecret of the rendered charts: only the tenant's store, and an environment reads only its own parameters
     stores = policies.get("secretStores", {})
     prefix = esc.get("ssmPrefix")
+    writers = {}  # (namespace, Secret) -> the ExternalSecret that writes it
     for rendered_file in sorted(glob.glob(os.path.join(out, "env-*.yaml")) + glob.glob(os.path.join(out, f"cluster-{cluster}-*.yaml"))):
         for d in yaml.safe_load_all(open(rendered_file)):
             if not d or d.get("kind") != "ExternalSecret":
                 continue
+            ns, name = d["metadata"].get("namespace"), d["metadata"]["name"]
+            what = f"{os.path.basename(rendered_file)}: ExternalSecret {ns}/{name}"
+            # the operator refuses to merge into a Secret that another ExternalSecret owns (SecretOwnedByOther)
+            secret = d["spec"].get("target", {}).get("name", name)
+            if (ns, secret) in writers:
+                error(f"{what} writes the Secret '{secret}', which ExternalSecret '{writers[(ns, secret)]}' writes too")
+            writers[(ns, secret)] = name
             ref = d["spec"].get("secretStoreRef", {})
             if ref.get("kind") != "ClusterSecretStore":
                 continue
-            ns = d["metadata"].get("namespace")
-            what = f"{os.path.basename(rendered_file)}: ExternalSecret {ns}/{d['metadata']['name']}"
             tenant = declared.get(ns, {}).get("tenant")
             if ref["name"] not in stores.get(tenant, []):
                 error(f"{what} uses the store '{ref['name']}', not one of tenant '{tenant}' (secretStores of the policies)")
