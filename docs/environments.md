@@ -9,7 +9,8 @@ the Gateway, External Secrets, ...) exists once, in namespaces without a prefix,
 | Namespaces (tenant) | `prod-<app>`, `prod-kafka`, `prod-waypoint` (`prod`) | `stage-...` (`stage`) | `dev-...` (`dev`) |
 | Argo CD Applications | `prod-<app>` | `stage-<app>` | `dev-<app>` |
 | Host | `shop.platform-demo.click` | `stage.shop.platform-demo.click` | `dev.shop.platform-demo.click` |
-| Database password (SSM) | `/platform-demo/prod/product-catalog-db/postgres-password` | `/platform-demo/stage/product-catalog-db/postgres-password` | `/platform-demo/dev/product-catalog-db/postgres-password` |
+| Deployed | not yet (INFRA-PLAN P6) | not yet (P6) | yes |
+| Database passwords (SSM) | `/platform-demo/prod/<name>-db/postgres-password` | `/platform-demo/stage/...` | `/platform-demo/dev/...` |
 | Size | one replica per service, no HPA/PDB (`envs/prod/common.yaml`, written out explicitly) | one replica (`envs/stage/common.yaml`) | one replica (`envs/dev/common.yaml`) |
 
 ```
@@ -50,15 +51,21 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
   switches on in `networkPolicy.walls` (`gateway`, `database`, `cache`, `kafka`, `aws`); the names behind the last ones are in
   `envs/common.yaml` and `envs/<env>/common.yaml`. Database, cache and AWS APIs are selected by DNS name (the AWS names resolve to VPC
   interface endpoints). Kafka's side is in chart `strimzi-kafka`. Who may call whom inside an environment is for the mesh and **not
-  written yet** (P4-03), and the short service names (`cart-service:7070`) no longer resolve across namespaces until the services get
-  per-environment addresses (P4-01). `product-catalog-db` and `cart-redis` are in the namespace of the service that uses them.
+  written yet** (P4-03).
+- **Addresses:** short service names do not resolve across namespaces. With `global.namespacePerApp` (`envs/common.yaml`) the charts build
+  `<service>.<env>-<service>.svc.cluster.local:<port>` (`platform-common.address`; use it for every new dependency).
+- **Data services (dev):** PostgreSQL is RDS: chart `db-bootstrap` creates the databases and puts `database-credentials` (`DATABASE_URL`,
+  TLS with full verification) and the CA bundle `database-ca` in each service's namespace. The cart's cache is ElastiCache Serverless
+  (`cache-credentials`, chart `external-secrets-config`). Kafka is the add-on `dev-kafka` (`kafka-credentials`, `kafka-ca`). The charts'
+  defaults still describe the in-cluster stores; `envs/dev/values/` overrides them. SES is off (only prod sends mail), and dev sends no
+  telemetry (`OTEL_SDK_DISABLED`, `envs/dev/common.yaml`).
 - **Policy:** the policed namespaces are generated from the namespace list (`cluster-bootstrap`); its `profile` is the namespace type
   (`workload`, `kafka`, `waypoint`) and decides the rule set and the quota.
 - **Mesh:** every one of these namespaces is in Istio ambient, with no opt-out; waypoints and access rules are still to come (P4).
 - **Secrets:** each environment has its own stores and IAM role (see [Secrets](secrets.md#one-store-per-tenant)).
 - **Argo CD:** AppProject and ApplicationSet per environment; a project lists only its environment's service namespaces and may create no
-  cluster-wide objects, quotas or limit ranges. The `platform` project may create the HTTPRoutes in `<env>-frontend`, `secrets` the
-  ExternalSecrets in `<env>-product-catalog-service`.
+  cluster-wide objects, quotas or limit ranges. The `platform` project may create the HTTPRoutes in `<env>-frontend` and the Kafka and database
+  Secrets in the services' namespaces, `secrets` the ExternalSecrets in `dev-cart-service` and `{stage,prod}-product-catalog-service`.
 - **Shared on purpose:** the node pools (dev and stage), the Gateway, the Kyverno cluster policies.
   `envs/common.yaml` is one file for all three environments (a change there reaches prod as well), which is why it holds nothing that may differ; sizing is per environment, so a production HA change touches `envs/prod/common.yaml` only.
 

@@ -26,7 +26,7 @@ on:
       app:
         description: The app to promote, or all (every app whose digest differs)
         type: choice
-        options: [all, ad-service, cart-service, checkout-service, currency-service, email-service, frontend, payment-service, product-catalog-service, recommendation-service, shipping-service]
+        options: [all, ad-service, cart-service, checkout-service, currency-service, email-service, frontend, inventory-service, order-service, payment-service, product-catalog-service, recommendation-service, review-service, shipping-service, user-service]
         required: true
       env:
         description: Target environment
