@@ -1,3 +1,3 @@
 image:
-  tag: "sha-239cb6d"
-  digest: sha256:e86fc6ed58dd18f1612153ee36d8d6914814d3fff3d0e3e63b1692c64ab44512   # v1.0.7
+  tag: "sha-01d4568"
+  digest: sha256:615fcdba1a245e034d6f853ef447713575ef6a8216a90d38fa777ae65cf710ec   # v1.0.8
