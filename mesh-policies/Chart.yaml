@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mesh-policies
+description: Rules for the whole mesh, in Istio's root namespace istio-system. Strict mutual TLS, and nothing passes a waypoint unless a policy allows it.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

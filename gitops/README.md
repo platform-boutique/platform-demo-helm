@@ -10,7 +10,7 @@ platform-root  (Terraform; path gitops/apps)
  |-- layer-security   (wave 10)  gitops/layers/security
  |     |-- external-secrets  (0) -> external-secrets-config (10) + reloader (10) -> kyverno (20) -> policies (30)
  |-- layer-mesh       (wave 15)  gitops/layers/mesh
- |     `-- istio-base (0) -> istiod (10) -> istio-cni (20) -> ztunnel (30)        Istio ambient, namespace istio-system
+ |     `-- istio-base (0) -> istiod (10) -> istio-cni (20) -> ztunnel (30) -> mesh-policies (40)        Istio ambient, namespace istio-system
  |-- layer-platform   (wave 20)  gitops/layers/platform
  |     |-- platform-network-policies (0) -> aws-load-balancer-controller (5) + strimzi-operator (5) + karpenter (5) -> platform-addons ApplicationSet (10) + metrics-server (10) + karpenter-nodes (10) -> argocd (20)
  |     |                                     `-- platform-gateway, dex, backstage, dev-/stage-/prod-kafka   (clusters/main/addons.yaml)
@@ -36,7 +36,8 @@ Argo CD has no health for an Application itself, so the waves wait only because 
 | mesh / 0 | `istio-base` | `mesh` | Istio CRDs and the default validating webhook (chart `istio/base` 1.32.2) | The CRDs before anything that uses them |
 | mesh / 10 | `istiod` | `mesh` | The control plane, from the vendored chart `istiod/` (upstream 1.32.2 plus a host-network switch) with `clusters/main/values/istiod.yaml`: profile ambient, node network, platform pool, `meshConfig.defaultHttpRetryPolicy.attempts: 0`, untaint controller | The node agents need istiod; Healthy only with a Ready pod |
 | mesh / 20 | `istio-cni` | `mesh` | The CNI node agent (DaemonSet, every node, tolerates all taints; chart `istio/cni` 1.32.2) | Redirects enrolled pods' traffic to ztunnel; istiod removes the startup taint when it is Ready |
-| mesh / 30 | `ztunnel` | `mesh` | The per-node proxy (DaemonSet, every node, tolerates all taints; chart `istio/ztunnel` 1.32.2) | Last: needs istiod for certificates and the CNI agent for redirection |
+| mesh / 30 | `ztunnel` | `mesh` | The per-node proxy (DaemonSet, every node, tolerates all taints; chart `istio/ztunnel` 1.32.2) | After istiod and the CNI agent: needs istiod for certificates and the CNI agent for redirection |
+| mesh / 40 | `mesh-policies` | `mesh` | Chart `mesh-policies/`: strict mutual TLS for the whole mesh, and a Service behind a waypoint is closed until a policy opens it | After istiod, whose webhook checks these objects |
 | platform / 0 | `platform-network-policies` | `platform` | Default-deny + allow rules for argocd, sso, backstage, gateway-system (the Istio gateway `other` is the way in), strimzi-system and the prod gateway; the kubelet probe rule of meshed pods; ingress rules of the observability backends | Rules exist before the pods |
 | platform / 5 | `aws-load-balancer-controller` | `lb-controller` | AWS Load Balancer Controller (chart 3.8.0) in `kube-system`, on the host network (webhooks 9444); registers nodes in Terraform's target groups; no Ingress, no load balancers | The `TargetGroupBinding` CRD and webhooks before the gateways' bindings (wave 10) |
 | platform / 5 | `strimzi-operator` | `platform` | Strimzi cluster operator (chart 1.4.0, `strimzi.io/charts`) in `strimzi-system`, on the platform pool, watching `dev-kafka`, `stage-kafka`, `prod-kafka`, with Strimzi's generated NetworkPolicies off (they block the mesh port 15008) | The Kafka CRDs and the operator must exist before the Kafka resources of the add-ons (wave 10) |

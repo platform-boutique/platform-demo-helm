@@ -9,7 +9,7 @@ Two kinds of things are rendered (see gitops/layers/*/applicationset-*.yaml):
                  output: <output-dir>/env-<env>-<app>.yaml          (Argo CD Application <env>-<app>)
   the platform   clusters/<cluster>/addons.yaml  ->  value file clusters/<cluster>/values/<app>.yaml
                  plus the single-chart Applications of the layers that are not list entries (cluster-bootstrap,
-                 platform-network-policies, istiod, karpenter-nodes)
+                 platform-network-policies, istiod, mesh-policies, karpenter-nodes)
                  output: <output-dir>/cluster-<cluster>-<app>.yaml  (Argo CD Application <app>)
 
 It also fails (with ::error:: lines) when
@@ -133,6 +133,7 @@ platform_names = set()
 STATIC = (("cluster-bootstrap", "cluster-bootstrap", "kube-system"),
           ("platform-network-policies", "platform-network-policies", "argocd"),
           ("istiod", "istiod", "istio-system"),
+          ("mesh-policies", "mesh-policies", "istio-system"),
           ("karpenter-nodes", "karpenter-nodes", "karpenter"),
           ("external-secrets-config", "external-secrets-config", "external-secrets"))
 for cluster_dir in sorted(glob.glob("clusters/*/")):

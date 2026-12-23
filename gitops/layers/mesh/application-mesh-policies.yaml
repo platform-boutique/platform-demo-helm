@@ -1,0 +1,26 @@
+# Istio, last step: the rules for the whole mesh (chart mesh-policies): strict mutual TLS, and a Service behind a waypoint is closed until a
+# policy opens it. Wave 40: after istiod, whose webhook checks these objects.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mesh-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "40"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: mesh
+  source:
+    repoURL: https://github.com/platform-boutique/platform-demo-helm.git
+    targetRevision: main
+    path: mesh-policies
+    helm:
+      releaseName: mesh-policies
+  destination: { name: in-cluster, namespace: istio-system }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry:
+      limit: -1
+      refresh: true
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
