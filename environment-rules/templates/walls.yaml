@@ -1,0 +1,101 @@
+{{- /*
+The static walls (INFRA-PLAN 5.4.1), one CiliumNetworkPolicy per service. Cilium keeps the environments apart and limits the ways out; who
+may call whom inside the environment is in authorization.yaml. Every service: in and out the mesh port 15008 of the environment's own
+namespaces, out DNS. More ways are switched on per service (`walls` below). Mesh traffic is a tunnel on 15008, so no application port appears.
+Kubelet probes: the cluster-wide policy of chart platform-network-policies.
+*/ -}}
+{{- $env := include "er.env" . }}
+{{- $w := .Values.walls }}
+{{- range $name, $open := $w.services }}
+{{- $open = $open | default list }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: walls
+  namespace: {{ $env }}-{{ $name }}
+  labels:
+    {{- include "er.labels" $ | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.cilium.k8s.namespace.labels.platform.demo/tenant": {{ $env }}
+        {{- if has "gateway" $open }}
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ $.Values.gateway.namespace }}
+            "k8s:gateway.networking.k8s.io/gateway-name": {{ $.Values.gateway.name }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.cilium.k8s.namespace.labels.platform.demo/tenant": {{ $env }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+          {{- if or (has "database" $open) (has "cache" $open) (has "aws" $open) }}
+          # Cilium learns the addresses behind the DNS names below from the answers to these lookups.
+          rules:
+            dns:
+              - matchPattern: "*"
+          {{- end }}
+    {{- if has "database" $open }}
+    - toFQDNs:
+        - matchPattern: {{ printf "platform-demo-%s.*.%s.rds.amazonaws.com" $env $w.region | quote }}
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }
+    {{- end }}
+    {{- if has "cache" $open }}
+    - toFQDNs:
+        - matchPattern: {{ printf "platform-demo-%s-*.serverless.%s.cache.amazonaws.com" $env $w.cacheRegion | quote }}
+      toPorts:
+        - ports:
+            - { port: "6379", protocol: TCP }
+            - { port: "6380", protocol: TCP }
+    {{- end }}
+    {{- if has "kafka" $open }}
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ $env }}-kafka
+            "k8s:strimzi.io/name": {{ $w.kafkaCluster }}-kafka
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+            - { port: "9093", protocol: TCP }   # in case Kafka has to leave the mesh (INFRA-PLAN I-24)
+    {{- end }}
+    {{- if has "aws" $open }}
+    # These names resolve to the VPC interface endpoints (private DNS), so the traffic stays in the VPC (INFRA-PLAN I-10).
+    - toFQDNs:
+        {{- range $w.awsHosts }}
+        - matchName: {{ . }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }
+    {{- end }}
+    {{- if $w.monitoring.enabled }}
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ $env }}-monitoring
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+            {{- range $w.monitoring.ports }}
+            - { port: {{ . | quote }}, protocol: TCP }
+            {{- end }}
+    {{- end }}
+{{- end }}

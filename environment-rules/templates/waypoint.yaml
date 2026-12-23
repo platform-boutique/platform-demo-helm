@@ -1,0 +1,101 @@
+{{- /*
+The environment's one waypoint, shared by its service namespaces: cluster-bootstrap labels them istio.io/use-waypoint and
+istio.io/use-waypoint-namespace. Istiod creates the Deployment, the Service and the ServiceAccount `waypoint`; the options ConfigMap
+(parametersRef) is merged over them.
+*/ -}}
+{{- $env := include "er.env" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: waypoint-options
+  namespace: {{ $env }}-waypoint
+  labels:
+    {{- include "er.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"   # before the Gateway that names it
+data:
+  deployment: |
+    spec:
+      replicas: {{ .Values.waypoint.replicas }}
+      template:
+        spec:
+          securityContext:
+            seccompProfile: { type: RuntimeDefault }   # Pod Security "restricted" asks for it
+          {{- if .Values.waypoint.zoneSpread }}
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: DoNotSchedule
+              labelSelector:
+                matchLabels:
+                  gateway.networking.k8s.io/gateway-name: waypoint
+              matchLabelKeys: [pod-template-hash]
+          {{- end }}
+  {{- if .Values.waypoint.zoneSpread }}
+  podDisruptionBudget: |
+    spec:
+      maxUnavailable: 1
+  {{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: waypoint
+  namespace: {{ $env }}-waypoint
+  labels:
+    {{- include "er.labels" . | nindent 4 }}
+    istio.io/waypoint-for: service
+spec:
+  gatewayClassName: istio-waypoint
+  infrastructure:
+    parametersRef: { group: "", kind: ConfigMap, name: waypoint-options }
+  listeners:
+    - name: mesh
+      port: 15008
+      protocol: HBONE
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels: { platform.demo/tenant: {{ $env }} }   # another environment cannot use this waypoint
+---
+# Its walls. The namespace has no generated default deny (policies/values.yaml `baseline`); this policy selects the only pods there.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: waypoint
+  namespace: {{ $env }}-waypoint
+  labels:
+    {{- include "er.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: The waypoint of {{ $env }}. In and out, the mesh port of the environment's own namespaces; out also DNS and istiod (node network, 15012).
+  endpointSelector:
+    matchLabels:
+      gateway.networking.k8s.io/gateway-name: waypoint
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.cilium.k8s.namespace.labels.platform.demo/tenant": {{ $env }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.cilium.k8s.namespace.labels.platform.demo/tenant": {{ $env }}
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "15012", protocol: TCP }

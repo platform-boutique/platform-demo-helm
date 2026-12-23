@@ -10,6 +10,8 @@ strimzi-kafka/            Kafka of one environment (Strimzi: KRaft, SCRAM over T
 db-bootstrap/             Job that creates the database and database user of every service in an environment's RDS; add-on <env>-db-bootstrap (today dev-db-bootstrap)
 cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno profile, tenant)
 istiod/                   vendored upstream istio/istiod 1.32.2 plus a hostNetwork switch (the other Istio charts come from the Istio repository, gitops/layers/mesh/)
+environment-rules/        what one environment's service charts cannot change: waypoint, who may call whom, timeouts and retries, network walls; add-on <env>-rules
+mesh-policies/            rules for the whole mesh (namespace istio-system): strict mutual TLS, and nothing passes a waypoint unless a policy allows it
 platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system, strimzi-system and the prod gateway; who may reach the observability backends; kubelet probes of meshed pods
 external-secrets-config/  ClusterSecretStores and ExternalSecrets (AWS SSM Parameter Store / Secrets Manager -> Kubernetes Secrets)
 dex/, backstage/          SSO provider (Dex) and the developer portal (Backstage on RDS); deployed as add-ons from clusters/main/addons.yaml

@@ -3,6 +3,7 @@
 # second one (management / app split) gets its own clusters/<name>/ directory, give its Applications a prefix here so the names stay unique.
 # Wave 10 of the platform layer. (Ordering BETWEEN the generated Applications is not possible - they are created by the controller, not
 # by a sync - so they rely on retries, like the shop does: Dex and Backstage wait for their Secrets, which already exist by now.)
+# An entry may carry `project: <AppProject>` (default platform).
 # An entry may carry `cluster: <name>` to target a cluster other than the one Argo CD runs in (default in-cluster).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -32,7 +33,7 @@ spec:
         platform.demo/kind: addon
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
-      project: platform
+      project: '{{ index . "project" | default "platform" }}'
       source:
         repoURL: https://github.com/platform-boutique/platform-demo-helm.git
         targetRevision: main

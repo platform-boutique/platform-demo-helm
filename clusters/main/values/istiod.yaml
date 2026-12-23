@@ -27,6 +27,14 @@ resources:
 meshConfig:
   defaultHttpRetryPolicy:
     attempts: 0
+  # How long a proxy waits for a connection to a pod (default 10 s): in the mesh this, not the DestinationRule, limits the real connection.
+  connectTimeout: 1s
+  defaultConfig:
+    proxyMetadata:
+      ISTIO_META_ENABLE_HBONE_CONNECT_WAIT: "true"   # without it a failed connection through the tunnel is not retried (istio 58514)
+  # One line per request at the waypoints and gateways: who called what, and which rule refused it.
+  accessLogFile: /dev/stdout
+  accessLogEncoding: JSON
 
 # Startup taint (I-13): istiod removes `cni.istio.io/not-ready` from a node when the istio-cni pod there is ready. Istio does not set
 # the taint: node groups (Terraform) and Karpenter NodePools (startupTaints) must create nodes with it, effect NoSchedule.

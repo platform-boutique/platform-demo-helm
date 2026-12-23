@@ -2,7 +2,7 @@
 # platform-demo/values-dev.yaml: one replica, no HPA/PDB/spread (two Spot nodes, one namespace quota). Non-prod stays at one replica.
 global:
   environment: stage
-  # Facts of this environment for the static walls (platform-common).
+  # Facts of this environment for the static walls of platform-common. Not read while envs/common.yaml switches them off.
   walls:
     # DNS names of the environment's database and cache (Terraform creates both as platform-demo-stage; the rest of the name is random).
     databaseHost: "platform-demo-stage.*.us-east-1.rds.amazonaws.com"

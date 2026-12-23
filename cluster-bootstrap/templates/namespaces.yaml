@@ -17,6 +17,11 @@ metadata:
     {{- if has .profile (list "workload" "kafka" "waypoint") }}
     istio.io/dataplane-mode: ambient   # every namespace of an environment is in the mesh, no opt-out (INFRA-PLAN 5.3.2)
     {{- end }}
+    {{- if eq (.profile | default "") "workload" }}
+    # Calls to the services of this namespace go through the environment's waypoint (chart environment-rules).
+    istio.io/use-waypoint: waypoint
+    istio.io/use-waypoint-namespace: {{ .tenant }}-waypoint
+    {{- end }}
     {{- with .tenant }}
     platform.demo/tenant: {{ . }}
     {{- end }}
@@ -26,4 +31,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    {{- if eq (.profile | default "") "workload" }}
+    networking.istio.io/traffic-distribution: PreferSameZone   # a pod in the caller's zone first, any other if there is none
+    {{- end }}
 {{- end }}

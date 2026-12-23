@@ -1,4 +1,4 @@
-# Layer "mesh": Istio ambient: base (CRDs), istiod, the CNI node agent, ztunnel. Needs the namespace and the priority classes (bootstrap) and
+# Layer "mesh": Istio ambient: base (CRDs), istiod, the CNI node agent, ztunnel, the rules for the whole mesh. Needs the namespace and the priority classes (bootstrap) and
 # the Gateway API CRDs (Terraform); Kyverno's webhooks skip istio-system, so it does not need the security layer, but it comes after it so
 # that nothing here starts while admission control is still coming up.
 # Sync wave 15 of platform-root: after security (10), before platform and workloads (20): the gateways (platform layer) and the enrolled

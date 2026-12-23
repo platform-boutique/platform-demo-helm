@@ -1,0 +1,21 @@
+# Meshed pods accept only mutual TLS (kubelet probes are exempt: Istio recognises them). Kyverno refuses PERMISSIVE and DISABLE anywhere.
+# The gateways are not affected: their pods are not redirected to ztunnel, they take plain HTTP from the ALB and speak the mesh protocol
+# to the pods themselves.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: istio-system
+spec:
+  mtls: { mode: STRICT }
+---
+# An ALLOW policy without rules allows nothing. Attached to the class, it holds for every Service behind any waypoint, so a Service that has
+# no `callers` policy (chart environment-rules) is closed and not open to its whole environment.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: waypoint-default-deny
+  namespace: istio-system
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: GatewayClass, name: istio-waypoint }

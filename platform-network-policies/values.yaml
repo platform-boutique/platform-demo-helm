@@ -1,6 +1,6 @@
 # Network policy for the platform namespaces (and the prod gateway), in one place so that it is reviewed together.
-# The shop namespaces (<env>-<app>) are different: Kyverno generates their default-deny and every service chart brings the static walls of its
-# environment (platform-common). Kafka's rules (<env>-kafka) are in chart strimzi-kafka.
+# The shop namespaces (<env>-<app>) are different: Kyverno generates their default-deny and chart environment-rules adds the static walls of
+# each environment. Kafka's rules (<env>-kafka) are in chart strimzi-kafka.
 
 # Namespaces that get a default-deny (ingress and egress) policy. Pods there can neither be reached nor reach anything until a rule below allows it.
 defaultDeny: [argocd, sso, backstage, gateway-system, prod-gateway, strimzi-system]

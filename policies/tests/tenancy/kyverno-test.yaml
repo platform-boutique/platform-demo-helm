@@ -1,7 +1,7 @@
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata: { name: tenancy }
-policies: [../../.rendered/secrets.yaml, ../../.rendered/mesh.yaml, ../../.rendered/hostnames.yaml, ../../.rendered/images.yaml, ../../.rendered/hardening.yaml]
+policies: [../../.rendered/secrets.yaml, ../../.rendered/mesh.yaml, ../../.rendered/hostnames.yaml, ../../.rendered/images.yaml, ../../.rendered/hardening.yaml, ../../.rendered/guardrails.yaml]
 resources: [resources.yaml]
 # the CLI does not read namespace labels from the Namespace objects
 values:
@@ -22,6 +22,7 @@ results:
   - { policy: pd-mesh-namespace, isValidatingPolicy: true, kind: Namespace, resources: [dev-ad-service, stage-kafka], result: fail }
   - { policy: pd-mesh-no-opt-out, isValidatingPolicy: true, kind: Pod, resources: [meshed], result: pass }
   - { policy: pd-mesh-no-opt-out, isValidatingPolicy: true, kind: Pod, resources: [opted-out], result: fail }
+  - { policy: pd-mesh-no-opt-out, isValidatingPolicy: true, kind: Pod, resources: [opted-out-by-annotation], result: fail }
   - { policy: pd-mesh-no-opt-out-kafka, isValidatingPolicy: true, kind: Pod, resources: [broker], result: pass }
   - { policy: pd-mesh-no-opt-out-kafka, isValidatingPolicy: true, kind: Pod, resources: [opted-out-kafka], result: fail }
   - { policy: pd-no-permissive-mtls, isValidatingPolicy: true, kind: PeerAuthentication, resources: [strict, inherit], result: pass }
@@ -33,6 +34,7 @@ results:
   - { policy: pd-environment-hosts-prod, isValidatingPolicy: true, kind: HTTPRoute, resources: [prod-own], result: pass }
   - { policy: pd-environment-hosts-prod, isValidatingPolicy: true, kind: HTTPRoute, resources: [prod-claims-second], result: fail }
   - { policy: pd-environment-hosts-dev, isValidatingPolicy: true, kind: HTTPRoute, resources: [dev-mesh-route], result: skip }
+  - { policy: pd-restrict-route-hostnames, isValidatingPolicy: true, kind: HTTPRoute, resources: [dev-mesh-route], result: skip }
   - { policy: pd-image-source-kafka, isValidatingPolicy: true, kind: Pod, resources: [broker], result: pass }
   - { policy: pd-image-source-kafka, isValidatingPolicy: true, kind: Pod, resources: [foreign-in-kafka], result: fail }
   - { policy: pd-image-source-waypoint, isValidatingPolicy: true, kind: Pod, resources: [waypoint], result: pass }

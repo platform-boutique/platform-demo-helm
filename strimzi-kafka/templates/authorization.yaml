@@ -1,0 +1,62 @@
+{{- /*
+Which port of Kafka who may reach, inside the mesh. Cilium sees only the tunnel (15008), so without these rules a client could also reach the
+controller (9090), replication (9091) and agent (8443) ports. Enforced by ztunnel, which knows the real port; Kafka has no waypoint.
+*/ -}}
+{{- $v := .Values }}
+{{- $ns := include "sk.ns" . }}
+{{- $brokers := printf "%s-kafka" $v.clusterName }}
+{{- $entityOperator := printf "%s-entity-operator" $v.clusterName }}
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: kafka-brokers
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  selector:
+    matchLabels:
+      strimzi.io/name: {{ $brokers }}
+  action: ALLOW
+  rules:
+    # each other: controller quorum, replication
+    - from:
+        - source: { principals: [cluster.local/ns/{{ $ns }}/sa/{{ $brokers }}] }
+      to:
+        - operation: { ports: ["9090", "9091"] }
+    # topics and users
+    - from:
+        - source: { principals: [cluster.local/ns/{{ $ns }}/sa/{{ $entityOperator }}] }
+      to:
+        - operation: { ports: ["9091"] }
+    # the cluster operator
+    - from:
+        - source: { principals: [cluster.local/ns/{{ $v.operatorNamespace }}/sa/strimzi-cluster-operator] }
+      to:
+        - operation: { ports: ["9090", "9091", "8443"] }
+    # the services of `clients`, only the TLS listener
+    - from:
+        - source:
+            principals:
+              {{- range $c := $v.clients }}
+              - cluster.local/ns/{{ include "sk.clientNs" (dict "root" $ "client" $c) }}/sa/{{ $c.service }}
+              {{- end }}
+      to:
+        - operation: { ports: ["9093"] }
+---
+# No rules: nobody connects to the Entity Operator (kubelet probes do not count).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: kafka-entity-operator
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sk.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  selector:
+    matchLabels:
+      strimzi.io/name: {{ $entityOperator }}

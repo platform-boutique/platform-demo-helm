@@ -71,3 +71,5 @@
 {"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "prod-claims-second", "namespace": "prod-frontend"}, "spec": {"parentRefs": [{"kind": "Gateway", "name": "g"}], "hostnames": ["shop.platform-demo.click", "argocd.platform-demo.click"]}}
 ---
 {"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute", "metadata": {"name": "dev-mesh-route", "namespace": "dev-frontend"}, "spec": {"parentRefs": [{"kind": "Service", "name": "g"}]}}
+---
+{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "opted-out-by-annotation", "namespace": "dev-frontend", "labels": {}, "annotations": {"sidecar.istio.io/status": "{}"}}, "spec": {"containers": [{"name": "c", "image": "x@sha256:0000000000000000000000000000000000000000000000000000000000000000", "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "64Mi"}}, "securityContext": {"readOnlyRootFilesystem": true}, "readinessProbe": {"tcpSocket": {"port": 1}}, "livenessProbe": {"tcpSocket": {"port": 1}}}]}}

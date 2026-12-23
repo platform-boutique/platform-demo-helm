@@ -30,7 +30,10 @@ TLS off. There is no exception for Kafka (I-24 allows one later only if the dev 
   "validations" `- expression: >-
     !has(object.metadata.labels) || !('istio.io/dataplane-mode' in object.metadata.labels) ||
     object.metadata.labels['istio.io/dataplane-mode'] == 'ambient'
-  message: pods must not opt out of the mesh (label istio.io/dataplane-mode)`) }}
+  message: pods must not opt out of the mesh (label istio.io/dataplane-mode)
+- expression: >-
+    !has(object.metadata.annotations) || !('sidecar.istio.io/status' in object.metadata.annotations)
+  message: pods must not opt out of the mesh (annotation sidecar.istio.io/status makes Istio skip the pod)`) }}
 
 {{- include "pd.vpol" (dict "root" . "name" "no-permissive-mtls" "scopes" (list "env") "clusterWide" true
   "title" "Mutual TLS is never permissive or off"

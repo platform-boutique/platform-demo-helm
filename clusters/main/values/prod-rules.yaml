@@ -1,0 +1,8 @@
+# Rules of the prod environment (chart environment-rules): its own gateway, one waypoint replica per zone, ejection of failing pods.
+environment: prod
+gateway: { namespace: prod-gateway, name: prod }
+waypoint: { replicas: 3, zoneSpread: true }
+outlierDetection: { enabled: true }
+walls:
+  services:
+    email-service: [database, kafka, aws]   # SES
