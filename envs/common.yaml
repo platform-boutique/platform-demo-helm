@@ -5,7 +5,8 @@ global:
   networkPolicy:
     type: cilium        # CiliumNetworkPolicy: the static walls of platform-common (INFRA-PLAN 5.4.1)
   walls:
-    # AWS APIs that a service with `networkPolicy.walls.aws` may call over HTTPS. The names resolve to the VPC interface
-    # endpoints (private DNS, Terraform), so this traffic stays in the VPC (INFRA-PLAN I-10).
-    awsHosts: [email.us-east-1.amazonaws.com, sts.us-east-1.amazonaws.com]
+    # AWS APIs that a service with `networkPolicy.walls.aws` may call over HTTPS. Both names are the private DNS names of
+    # VPC interface endpoints (Terraform), so this traffic stays in the VPC (INFRA-PLAN I-10). The SES API endpoint's name
+    # is email.<region>.api.aws, not the SDK's default: a caller sets AWS_ENDPOINT_URL_SESV2 (envs/prod/values/email-service.yaml).
+    awsHosts: [email.us-east-1.api.aws, sts.us-east-1.amazonaws.com]
     kafkaCluster: shop   # `clusterName` of chart strimzi-kafka

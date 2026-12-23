@@ -4,3 +4,7 @@ image:
 networkPolicy:
   walls:
     aws: true   # only prod sends mail: SES and STS (INFRA-PLAN 5.7)
+env:
+  # The SES API through its VPC endpoint: the host the walls allow (global.walls.awsHosts in envs/common.yaml). Without it the
+  # SDK calls email.us-east-1.amazonaws.com, which is blocked.
+  AWS_ENDPOINT_URL_SESV2: "https://email.us-east-1.api.aws"
