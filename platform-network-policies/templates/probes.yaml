@@ -1,0 +1,19 @@
+{{- if .Values.ambientProbes.enabled }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: allow-ambient-hostprobes
+  labels:
+    {{- include "pnp.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: >-
+    In ambient mode the kubelet's health probes reach a meshed pod with the source address 169.254.7.127; without this rule a default deny
+    blocks them (https://istio.io/latest/docs/ambient/install/platform-prerequisites/). It adds this allow and denies nothing.
+  enableDefaultDeny: { egress: false, ingress: false }
+  endpointSelector: {}
+  ingress:
+    - fromCIDR: ["169.254.7.127/32"]
+{{- end }}

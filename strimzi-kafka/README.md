@@ -11,10 +11,18 @@ Kafka of **one environment**, run by the Strimzi operator (INFRA-PLAN 5.7, KF-1 
 | `KafkaTopic` `orders.placed` | 6 partitions, retention 1 day, no prefix (KF-8, I-08). The only topic; no service may create topics |
 | `KafkaUser` per service | `checkout-service`: Write, Describe on the topic. `order-service`, `email-service`: Read, Describe on the topic and Read on the group named like the service. No Create right |
 | `ExternalSecret` `<service>-kafka-password` (in `<env>-kafka`) | the user's password from Parameter Store `/platform-demo/<env>/kafka/<service>/password` |
+| `CiliumNetworkPolicy` `default-deny`, `kafka-brokers`, `kafka-entity-operator` | the walls of the namespace (below) |
 | in `<env>-<service>`: `kafka-credentials`, `kafka-ca` | `KAFKA_SASL_USERNAME` and `KAFKA_SASL_PASSWORD`; and `ca.crt`, the cluster CA's public certificate copied from `<env>-kafka` (KF-4). Needs the namespaces `<env>-<service>` (INFRA-PLAN P3-06) |
 
 Placement: the brokers and the Entity Operator carry the node affinity, the toleration and the priority class of the environment's pool
 (`placement`), which are also what Kyverno sets from the namespace's tenant; CI (`render-envs.py`) fails when the two differ.
+
+Network walls (`templates/networkpolicy.yaml`; Strimzi's own NetworkPolicies are switched off in the operator): default deny in both
+directions. The brokers admit each other, the Entity Operator, the cluster operator (`strimzi-system`) and the namespaces of `clients`; they
+reach each other, DNS and the Kubernetes API. The Entity Operator reaches DNS, the API and the brokers. In the mesh everything arrives on
+port 15008 and Cilium does not see the port inside the tunnel, so these rules say which pods, not which port; the internal ports (9090, 9091,
+8443) stay protected by Strimzi's mutual TLS. The operator's egress and the kubelet probe rule are in `platform-network-policies`; a client
+service opens its side with `networkPolicy.walls.kafka` (platform-common).
 
 The service charts take it from there (INFRA-PLAN P4-01): `KAFKA_BROKERS=shop-kafka-bootstrap.<env>-kafka.svc.cluster.local:9093`,
 `KAFKA_SECURITY_PROTOCOL=SASL_SSL`, `KAFKA_SASL_MECHANISM=SCRAM-SHA-512`, the two keys of `kafka-credentials` as environment, `ca.crt` of

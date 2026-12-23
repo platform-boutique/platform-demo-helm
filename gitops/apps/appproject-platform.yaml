@@ -49,6 +49,7 @@ spec:
     - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
     - { group: apiregistration.k8s.io, kind: APIService }   # metrics-server: v1beta1.metrics.k8s.io
     - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }   # Strimzi operator: the Kafka CRDs
+    - { group: cilium.io, kind: CiliumClusterwideNetworkPolicy }        # platform-network-policies: kubelet probes of meshed pods
   # An add-on must not rewrite the guardrails Kyverno generates or the namespace's quota.
   namespaceResourceBlacklist:
     - { group: "", kind: ResourceQuota }

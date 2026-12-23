@@ -20,7 +20,7 @@ platform-demo-helm  (this repo, main)  <--- Argo CD polls --- app-of-apps layers
 ```
 
 - **Charts** (`<service>/`, `platform-common/`, `platform-gateway/`, `dex/`, `backstage/`, `cluster-bootstrap/`, `platform-network-policies/`, `external-secrets-config/`) describe *how* something is deployed.
-- **`envs/<env>/`** (`dev`, `stage`, `prod`) is the shop only, three environments on one cluster: `workloads.yaml` (the app list) and `values/<app>.yaml` (image tag + digest, per-env settings); `envs/common.yaml` holds only what is identical in every environment (mutual authentication); `envs/<env>/common.yaml` is the sizing of that environment (replicas, HPA/PDB). **Promotion = a pull request that changes a digest.**
+- **`envs/<env>/`** (`dev`, `stage`, `prod`) is the shop only, three environments on one cluster: `workloads.yaml` (the app list) and `values/<app>.yaml` (image tag + digest, per-env settings); `envs/common.yaml` holds only what is identical in every environment (network policy type, AWS API names); `envs/<env>/common.yaml` is the sizing of that environment (replicas, HPA/PDB) and the facts of its network walls. **Promotion = a pull request that changes a digest.**
 - **`clusters/<cluster>/`** (`main` today) is everything that is not the shop: `addons.yaml` (Gateway, Dex, Backstage) and `values/<name>.yaml` for those and for the cluster-wide charts (cluster-bootstrap incl. the namespace list, policies, external-secrets-config). A later management/app cluster split adds a directory here.
 - **`gitops/`** is Argo CD's own configuration: install values, the root Application, projects, the two ApplicationSets and the Kyverno Applications. See [`gitops/README.md`](gitops/README.md).
 - **`policies/`** are the Kyverno admission policies (identity, images and signatures, pod hardening, exposure, break-glass, namespace baseline). See [`policies/README.md`](policies/README.md).
@@ -36,13 +36,13 @@ karpenter-nodes/          Karpenter NodePools and EC2NodeClasses of the prod and
 db-bootstrap/             Job that creates each service's database and database user in an environment's RDS (add-on dev-db-bootstrap)
 cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno profile, tenant)
 istiod/                   vendored upstream istio/istiod 1.32.2 plus a hostNetwork switch (the other Istio charts come from the Istio repository, gitops/layers/mesh/)
-platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system; who may reach the observability backends
+platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system, strimzi-system and the prod gateway; who may reach the observability backends; kubelet probes of meshed pods
 external-secrets-config/  ClusterSecretStores and ExternalSecrets (AWS SSM Parameter Store / Secrets Manager -> Kubernetes Secrets)
 dex/, backstage/          SSO provider (Dex) and the developer portal (Backstage on RDS); deployed as add-ons from clusters/main/addons.yaml
 observability/            one observability stack (Mimir, Loki, Tempo, Pyroscope, one copy each, data in S3); add-ons stage-observability and prod-observability
 monitoring/               vendored upstream charts of Grafana and Alloy (unchanged; not deployed yet)
 platform-demo/            umbrella chart: `helm install` of the whole app without Argo CD (values-dev/prod.yaml)
-envs/common.yaml          only what is identical in every environment (mutual authentication)
+envs/common.yaml          only what is identical in every environment (network policy type, AWS API names)
 envs/{dev,stage,prod}/    the shop per environment: workloads.yaml (app list + namespace), common.yaml (sizing), values/<app>.yaml (image tag + digest, differences)
 clusters/main/            the platform of the cluster: addons.yaml, values/{cluster-bootstrap (the namespace list),policies,external-secrets-config,istiod,platform-gateway,dex,backstage}.yaml
 gitops/                   app-of-apps: bootstrap/root.yaml (Terraform mirrors it), apps/ (AppProjects + one Application per layer), layers/{bootstrap,security,mesh,platform,workloads}/ (sync-wave ordered Applications and ApplicationSets), argocd/values.yaml, kyverno/values.yaml
@@ -107,7 +107,7 @@ way (app, env, `previous` / `latest` / a digest / a git SHA). Details, the requi
 | Probes | startup / readiness / liveness (native `grpc` probes for gRPC services, `httpGet` for the frontend, `exec` for Postgres/Redis) |
 | Resources | requests + limits for every container (sized from measured usage) |
 | Security | restricted Pod Security profile: non-root numeric UID/GID, read-only root FS with explicit `/tmp`, no privilege escalation, all capabilities dropped, `RuntimeDefault` seccomp, no ServiceAccount token, no service links |
-| Network | default-deny with allow-lists: `NetworkPolicy` (any CNI) or, with `networkPolicy.type: cilium`, a `CiliumNetworkPolicy` that also requires **SPIFFE/SPIRE mutual authentication** between workloads (ingress only from the documented callers; egress only to DNS, documented dependencies and Alloy) |
+| Network | default-deny with allow-lists: `NetworkPolicy` (any CNI: ingress only from the documented callers; egress only to DNS, documented dependencies and Alloy) or, with `networkPolicy.type: cilium` (the cluster), the **static walls** of the service's environment: in and out only within the environment on the mesh port 15008, plus DNS and what the service needs outside it (database, cache, Kafka, AWS APIs). Who may call whom inside an environment is for the mesh (Istio `AuthorizationPolicy`, not written yet) |
 | Config | `env` map (templated with `tpl`), `secretEnv` for credentials, shared `global.monitoring` endpoints, downward-API `OTEL_RESOURCE_ATTRIBUTES` |
 | Telemetry | OTLP/gRPC to Alloy for traces/metrics/logs, Pyroscope push for profiles — no scrape config needed |
 | Admission | In the cluster, Kyverno additionally requires: known app name bound to its own ServiceAccount, allowed registries + digest + our cosign signature, read-only root FS, requests/limits, probes, no API token (`policies/README.md`) |

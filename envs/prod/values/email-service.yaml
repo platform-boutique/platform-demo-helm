@@ -1,3 +1,6 @@
 image:
   tag: "sha-61c3ba8"
   digest: sha256:9b4932b370b4c5bba1965dbc772b9137eabc289496245920ab2872a847250a05   # v1.0.7
+networkPolicy:
+  walls:
+    aws: true   # only prod sends mail: SES and STS (INFRA-PLAN 5.7)

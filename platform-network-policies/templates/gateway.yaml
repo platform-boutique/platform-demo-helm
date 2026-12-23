@@ -30,3 +30,39 @@ spec:
             - { port: "15012", protocol: TCP }
     - toEntities: [cluster]
 {{- end }}
+{{- if .Values.prodGateway.enabled }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: gateway
+  namespace: {{ .Values.prodGateway.namespace }}
+  labels:
+    {{- include "pnp.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: >-
+    The Istio gateway of prod, part of the prod walls. In: HTTP from the ALB (as for the other gateway). Out: DNS, istiod and the mesh
+    port of prod's namespaces, nothing in dev, stage or the platform.
+  endpointSelector:
+    matchLabels:
+      gateway.networking.k8s.io/gateway-name: {{ .Values.prodGateway.name }}
+  ingress:
+    - fromEntities: [world, host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "80", protocol: TCP }
+  egress:
+    {{- include "pnp.dns" . | nindent 4 }}
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - { port: "15012", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.cilium.k8s.namespace.labels.platform.demo/tenant": prod
+      toPorts:
+        - ports:
+            - { port: "15008", protocol: TCP }
+{{- end }}

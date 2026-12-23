@@ -1,8 +1,9 @@
 apiVersion: v2
 name: platform-network-policies
 description: >-
-  Default-deny and explicit allow rules (CiliumNetworkPolicy) for the platform namespaces: argocd, sso (Dex), backstage, gateway-system.
-  The shop's namespace gets its default-deny from Kyverno (pd-namespace-baseline) and its allow rules from its own charts.
+  Default-deny and explicit allow rules (CiliumNetworkPolicy) for the platform namespaces (argocd, sso (Dex), backstage, gateway-system,
+  strimzi-system) and the prod gateway, and the cluster-wide rule that admits kubelet probes of meshed pods. The shop's namespaces get
+  their default-deny from Kyverno (pd-namespace-baseline) and their allow rules from their own charts.
 type: application
 version: 0.1.0
 appVersion: "1.0"

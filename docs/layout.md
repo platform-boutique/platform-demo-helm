@@ -10,13 +10,13 @@ strimzi-kafka/            Kafka of one environment (Strimzi: KRaft, SCRAM over T
 db-bootstrap/             Job that creates the database and database user of every service in an environment's RDS; add-on <env>-db-bootstrap (today dev-db-bootstrap)
 cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno profile, tenant)
 istiod/                   vendored upstream istio/istiod 1.32.2 plus a hostNetwork switch (the other Istio charts come from the Istio repository, gitops/layers/mesh/)
-platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system; who may reach the observability backends
+platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system, strimzi-system and the prod gateway; who may reach the observability backends; kubelet probes of meshed pods
 external-secrets-config/  ClusterSecretStores and ExternalSecrets (AWS SSM Parameter Store / Secrets Manager -> Kubernetes Secrets)
 dex/, backstage/          SSO provider (Dex) and the developer portal (Backstage on RDS); deployed as add-ons from clusters/main/addons.yaml
 observability/            one observability stack (Mimir, Loki, Tempo, Pyroscope, one copy each, data in S3); add-ons stage-observability and prod-observability
 monitoring/               vendored upstream charts of Grafana and Alloy (unchanged; not deployed yet)
 platform-demo/            umbrella chart: `helm install` of the whole app without Argo CD (values-dev/prod.yaml)
-envs/common.yaml          only what is identical in every environment (mutual authentication)
+envs/common.yaml          only what is identical in every environment (network policy type, AWS API names)
 envs/{dev,stage,prod}/    the shop per environment: workloads.yaml (app list + namespace), common.yaml (sizing), values/<app>.yaml (image tag + digest, differences)
 clusters/main/            the platform of the cluster: addons.yaml, values/{cluster-bootstrap (the namespace list),policies,external-secrets-config,istiod,platform-gateway,dex,backstage}.yaml
 gitops/                   app-of-apps: bootstrap/root.yaml (Terraform mirrors it), apps/ (AppProjects + one Application per layer), layers/{bootstrap,security,mesh,platform,workloads}/ (sync-wave ordered Applications and ApplicationSets), argocd/values.yaml, kyverno/values.yaml

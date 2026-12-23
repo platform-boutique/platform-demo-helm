@@ -26,7 +26,7 @@ spec:
     - { name: in-cluster, namespace: dev-user-service }
     # A second cluster for the shop: register it in Argo CD, then add its namespaces with `name: <cluster>`.
   clusterResourceWhitelist: []
-  # Network walls stay allowed only while the service charts still bring their own CiliumNetworkPolicy (INFRA-PLAN P4-02 moves them).
+  # CiliumNetworkPolicy stays allowed: the service charts bring the environment's static walls with them (platform-common).
   namespaceResourceBlacklist:
     - { group: "", kind: ResourceQuota }
     - { group: "", kind: LimitRange }

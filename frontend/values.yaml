@@ -170,6 +170,8 @@ topologySpread:
 # Zero-trust networking: only the listed callers may connect, only the listed dependencies may be reached.
 networkPolicy:
   enabled: true
+  walls:               # static walls (cilium type, see platform-common): beyond the environment's mesh and DNS
+    gateway: true     # the environment's ingress gateway may reach it
   ingress:
     from: []          # service names in this namespace
     fromNamespaces: [ingress-nginx]   # namespace of your ingress controller
