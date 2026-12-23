@@ -10,6 +10,11 @@ global:
   tolerations:
     - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
     - { key: cni.istio.io/not-ready, operator: Exists, effect: NoSchedule }
+  # The chart's NetworkPolicy for the server admits every pod (`ingress: [{}]`), and allow rules add up, so it cancels our Cilium policy
+  # (platform-network-policies). The chart creates a component's policy when this OR the component's own switch is on: off here, on below
+  # for every other component, off for the server (its default). Keep in step with Terraform's bootstrap values.
+  networkPolicy:
+    create: false
 
 configs:
   params:
@@ -94,20 +99,24 @@ notifications:
   enabled: false
 
 controller:
+  networkPolicy: { create: true }
   resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 768Mi } }
   # No liveness probe on purpose (upstream removed it: restarting an overloaded controller makes it worse); the readiness probe
   # is on. Kyverno's pd-require-probes-platform knows this deviation (policies/values.yaml, `exceptions`).
 server:
   resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
 repoServer:
+  networkPolicy: { create: true }
   resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
 applicationSet:
+  networkPolicy: { create: true }
   resources: { requests: { cpu: 50m, memory: 96Mi }, limits: { memory: 256Mi } }
   readinessProbe: { enabled: true }
   livenessProbe: { enabled: true }
 redisSecretInit:
   resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
 redis:
+  networkPolicy: { create: true }
   resources: { requests: { cpu: 25m, memory: 32Mi }, limits: { memory: 128Mi } }
   readinessProbe: { enabled: true }
   livenessProbe: { enabled: true }
