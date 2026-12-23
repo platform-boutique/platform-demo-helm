@@ -46,5 +46,6 @@ spec:
         # The namespace (labels, tenant) is declared in clusters/main/values/cluster-bootstrap.yaml, not created here.
         syncOptions: [ServerSideApply=true, PruneLast=true]
         retry:
-          limit: 6
+          limit: -1
+          refresh: true
           backoff: { duration: 10s, factor: 2, maxDuration: 3m }

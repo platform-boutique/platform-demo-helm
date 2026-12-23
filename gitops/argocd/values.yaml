@@ -10,6 +10,11 @@ global:
   tolerations:
     - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
     - { key: cni.istio.io/not-ready, operator: Exists, effect: NoSchedule }
+  # The chart's NetworkPolicy for the server admits every pod (`ingress: [{}]`), and allow rules add up, so it cancels our Cilium policy
+  # (platform-network-policies). The chart creates a component's policy when this OR the component's own switch is on: off here, on below
+  # for every other component, off for the server (its default). Keep in step with Terraform's bootstrap values.
+  networkPolicy:
+    create: false
 
 configs:
   params:
@@ -40,6 +45,32 @@ configs:
     # through Dex. Break-glass if Dex is unreachable: `argocd --core ...` with cluster-admin IAM (talks to the cluster directly), or
     # re-enable admin by editing this ConfigMap with kubectl.
     admin.enabled: "false"
+    # Argo CD has no health for Applications, so a sync wave of Applications never waited (F-07). An Application counts as Healthy only
+    # after a finished sync AND a health computed after it: resources that do not exist yet are not counted as unhealthy, so the health
+    # alone is Healthy before the first sync. Keep the text identical to Terraform's modules/argocd-bootstrap (it runs the first sync).
+    resource.customizations.health.argoproj.io_Application: |
+      local hs = { status = "Progressing", message = "Waiting for the first sync" }
+      local s = obj.status
+      if s == nil or s.operationState == nil then return hs end
+      local op = s.operationState
+      if op.phase == "Failed" or op.phase == "Error" then
+        hs.status = "Degraded"
+        hs.message = op.message or op.phase
+        return hs
+      end
+      if op.phase ~= "Succeeded" then
+        hs.message = op.message or "Syncing"
+        return hs
+      end
+      if s.health == nil or s.reconciledAt == nil or op.finishedAt == nil or s.reconciledAt < op.finishedAt then
+        hs.message = "Waiting for the health after the sync"
+        return hs
+      end
+      if s.health.status == "Healthy" or s.health.status == "Degraded" then
+        hs.status = s.health.status
+      end
+      hs.message = s.health.message or ""
+      return hs
   rbac:
     # The access roles of INFRA-PLAN 5.3.1, one per GitHub team (the same groups get the Kubernetes rights: cluster-bootstrap `access`).
     # Signed in but in none of the four teams = nothing. Only `allow` rules, checked group by group: a person in several teams gets the
@@ -94,20 +125,24 @@ notifications:
   enabled: false
 
 controller:
+  networkPolicy: { create: true }
   resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 768Mi } }
   # No liveness probe on purpose (upstream removed it: restarting an overloaded controller makes it worse); the readiness probe
   # is on. Kyverno's pd-require-probes-platform knows this deviation (policies/values.yaml, `exceptions`).
 server:
   resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
 repoServer:
+  networkPolicy: { create: true }
   resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
 applicationSet:
+  networkPolicy: { create: true }
   resources: { requests: { cpu: 50m, memory: 96Mi }, limits: { memory: 256Mi } }
   readinessProbe: { enabled: true }
   livenessProbe: { enabled: true }
 redisSecretInit:
   resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
 redis:
+  networkPolicy: { create: true }
   resources: { requests: { cpu: 25m, memory: 32Mi }, limits: { memory: 128Mi } }
   readinessProbe: { enabled: true }
   livenessProbe: { enabled: true }

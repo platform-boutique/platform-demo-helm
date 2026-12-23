@@ -237,15 +237,21 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
     # every ExternalSecret of the rendered charts: only the tenant's store, and an environment reads only its own parameters
     stores = policies.get("secretStores", {})
     prefix = esc.get("ssmPrefix")
+    writers = {}  # (namespace, Secret) -> the ExternalSecret that writes it
     for rendered_file in sorted(glob.glob(os.path.join(out, "env-*.yaml")) + glob.glob(os.path.join(out, f"cluster-{cluster}-*.yaml"))):
         for d in yaml.safe_load_all(open(rendered_file)):
             if not d or d.get("kind") != "ExternalSecret":
                 continue
+            ns, name = d["metadata"].get("namespace"), d["metadata"]["name"]
+            what = f"{os.path.basename(rendered_file)}: ExternalSecret {ns}/{name}"
+            # the operator refuses to merge into a Secret that another ExternalSecret owns (SecretOwnedByOther)
+            secret = d["spec"].get("target", {}).get("name", name)
+            if (ns, secret) in writers:
+                error(f"{what} writes the Secret '{secret}', which ExternalSecret '{writers[(ns, secret)]}' writes too")
+            writers[(ns, secret)] = name
             ref = d["spec"].get("secretStoreRef", {})
             if ref.get("kind") != "ClusterSecretStore":
                 continue
-            ns = d["metadata"].get("namespace")
-            what = f"{os.path.basename(rendered_file)}: ExternalSecret {ns}/{d['metadata']['name']}"
             tenant = declared.get(ns, {}).get("tenant")
             if ref["name"] not in stores.get(tenant, []):
                 error(f"{what} uses the store '{ref['name']}', not one of tenant '{tenant}' (secretStores of the policies)")
@@ -352,6 +358,12 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
         for ns in sorted({d["metadata"]["namespace"] for d in docs if d.get("metadata", {}).get("namespace")} | {kns}):
             known(ns, "cluster-bootstrap")
             known(ns, "project")
+        # the cluster issues the CA: an ExternalSecret that copies it in the same or an earlier wave waits for ever
+        wave = lambda d: int(d["metadata"].get("annotations", {}).get("argocd.argoproj.io/sync-wave", 0))
+        cluster_wave = max((wave(d) for d in docs if d.get("kind") == "Kafka"), default=0)
+        for es in (d for d in docs if d.get("kind") == "ExternalSecret" and d["spec"]["secretStoreRef"]["kind"] == "SecretStore"):
+            if wave(es) <= cluster_wave:
+                error(f"{app}: ExternalSecret {es['metadata']['namespace']}/{es['metadata']['name']} (wave {wave(es)}) must come after the Kafka cluster (wave {cluster_wave})")
         if declared.get(kns, {}).get("profile") != "kafka":
             error(f"{boot}: Kafka namespace '{kns}' must have profile kafka")
         tenant = declared.get(kns, {}).get("tenant")
@@ -376,6 +388,10 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
         values = src.get("helm", {}).get("valuesObject", {})
         if sorted(values.get("watchNamespaces", [])) != sorted(e["namespace"] for e in kafka_addons):
             error(f"{OPERATOR_APP}: watchNamespaces {values.get('watchNamespaces')} must be exactly the namespaces of the {KAFKA_CHART} add-ons ({[e['namespace'] for e in kafka_addons]})")
+        operator_env = {e["name"]: e.get("value") for e in values.get("extraEnvs", [])}
+        restricted = any(declared.get(e["namespace"], {}).get("podSecurity") == "restricted" for e in kafka_addons)
+        if restricted and operator_env.get("STRIMZI_POD_SECURITY_PROVIDER_CLASS") != "restricted":
+            error(f"{OPERATOR_APP}: the Kafka namespaces enforce Pod Security restricted: extraEnvs must set STRIMZI_POD_SECURITY_PROVIDER_CLASS=restricted")
         known(dest, "cluster-bootstrap")
         known(dest, "project")
         plat = tenants.get(declared.get(dest, {}).get("tenant"), {})

@@ -25,5 +25,6 @@ spec:
     automated: { prune: true, selfHeal: true }
     syncOptions: [ServerSideApply=true]
     retry:
-      limit: 6
+      limit: -1
+      refresh: true
       backoff: { duration: 10s, factor: 2, maxDuration: 3m }
