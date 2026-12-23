@@ -76,6 +76,7 @@ metadata: { name: prod-already-placed, namespace: prod-frontend, labels: { app.k
 spec:
   nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
+  priority: 1000
   tolerations:
     - { key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }
   containers: [{ name: c, image: i }]
@@ -94,6 +95,16 @@ apiVersion: v1
 kind: Pod
 metadata: { name: dev-wrong-pool, namespace: dev-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
+  nodeSelector: { platform.demo/pool: nonprod }
+  priorityClassName: nonprod-dev
+  tolerations: [{ key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }]
+  containers: [{ name: c, image: i }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: dev-default-priority, namespace: dev-frontend, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  preemptionPolicy: PreemptLowerPriority
   nodeSelector: { platform.demo/pool: nonprod }
   priorityClassName: nonprod-dev
   tolerations: [{ key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }]

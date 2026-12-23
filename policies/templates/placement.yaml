@@ -1,6 +1,8 @@
 {{- /*
 Node placement by tenant (values `placement`). Per tenant two policies, both selecting the namespaces by the label platform.demo/tenant:
-  pd-placement-<tenant>-mutate   MutatingPolicy: nodeSelector (overwrites a pool the pod chose), toleration and priorityClassName
+  pd-placement-<tenant>-mutate   MutatingPolicy: nodeSelector (overwrites a pool the pod chose), toleration and priorityClassName.
+                                 With the class it removes spec.priority: the API server has already set 0 there and refuses the pod
+                                 if that differs from the class's value; without it, the value is computed again
   pd-placement-<tenant>          ValidatingPolicy (the platform tenant: pd-placement, reporting only unless enforcePlatform): refuses
                                  everything the mutation cannot correct (other tolerations, a foreign priority class, spec.nodeName)
 The mutation is fail-closed: the pool nodes are tainted, so a pod created without it would stay Pending for ever. Namespaces that
@@ -48,6 +50,7 @@ spec:
           (has(object.spec.nodeSelector)
             ? [JSONPatch{ op: "add", path: "/spec/nodeSelector/{{ $pl.poolLabel | replace "/" "~1" }}", value: {{ $t.pool | quote }} }]
             : [JSONPatch{ op: "add", path: "/spec/nodeSelector", value: { {{ $pl.poolLabel | quote }}: {{ $t.pool | quote }} } }]) +
+          (has(object.spec.priority) && !has(object.spec.priorityClassName) ? [JSONPatch{ op: "remove", path: "/spec/priority" }] : []) +
           (has(object.spec.priorityClassName) ? [] : [JSONPatch{ op: "add", path: "/spec/priorityClassName", value: {{ $classExpr }} }]) +
           (has(object.spec.tolerations)
             ? (object.spec.tolerations.exists(t, has(t.key) && t.key == {{ $pl.taintKey | quote }} && has(t.value) && t.value == {{ $t.pool | quote }})
