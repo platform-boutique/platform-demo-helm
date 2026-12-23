@@ -1,0 +1,23 @@
+# Kyverno generates the default-deny of the namespace; the Job may ask DNS and reach PostgreSQL in the VPC, nothing else. Nothing reaches it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "dbb.name" . }}
+  namespace: {{ include "dbb.ns" . }}
+  labels: {{- include "dbb.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "dbb.name" . }}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+    - toCIDR: [{{ .Values.vpcCidr | quote }}]
+      toPorts:
+        - ports:
+            - { port: "5432", protocol: TCP }

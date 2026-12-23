@@ -47,6 +47,7 @@ identity:
     - cart-service
     - checkout-service
     - currency-service
+    - db-bootstrap   # the Job that creates an environment's databases (chart db-bootstrap, <env>-db-bootstrap)
     - email-service
     - frontend
     - inventory-service
@@ -67,7 +68,7 @@ images:
       - index.docker.io/mladenovskistefan/
       - index.docker.io/library/redis
       - index.docker.io/library/busybox
-      - index.docker.io/library/postgres
+      - index.docker.io/library/postgres   # also the client of the db-bootstrap Job: stays when the in-cluster databases go
       - index.docker.io/apache/kafka
     digestExempt: []
   # Third-party images of the Strimzi operator and of Istio's waypoint: released by tag, so no digest. Our signature is not asked of them.

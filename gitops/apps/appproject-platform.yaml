@@ -37,6 +37,10 @@ spec:
     - { name: in-cluster, namespace: prod-checkout-service }
     - { name: in-cluster, namespace: prod-order-service }
     - { name: in-cluster, namespace: prod-email-service }
+    # the databases of an environment (chart db-bootstrap)
+    - { name: in-cluster, namespace: dev-db-bootstrap }
+    - { name: in-cluster, namespace: stage-db-bootstrap }
+    - { name: in-cluster, namespace: prod-db-bootstrap }
     # observability stacks (chart observability)
     - { name: in-cluster, namespace: stage-monitoring }
     - { name: in-cluster, namespace: prod-monitoring }

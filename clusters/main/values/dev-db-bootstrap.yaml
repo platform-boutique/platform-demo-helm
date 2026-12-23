@@ -1,0 +1,2 @@
+# The databases of the dev environment (namespace dev-db-bootstrap). The chart defaults are the dev values.
+environment: dev

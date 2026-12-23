@@ -81,10 +81,13 @@ entry in `clusters/main/values/cluster-bootstrap.yaml`.
    (`qa/product-catalog-db/postgres-password`); create that SecureString by hand (`docs/secrets.md`).
 5. `gitops/apps/appproject-qa.yaml` and `gitops/layers/workloads/applicationset-qa.yaml`; destinations in `appproject-{platform,secrets}.yaml`.
 6. `platform-gateway/values.yaml`: a route (`shop-qa`, host `qa.shop`) in `qa-frontend`.
-7. Terraform (infra repository): the environment's secret role, database and cache, the DNS name `qa.shop` and a certificate name for it (the wildcard `*.shop.platform-demo.click` covers all of them).
+7. The databases: `clusters/main/values/qa-db-bootstrap.yaml`, the add-on line in `clusters/main/addons.yaml`, the namespace
+   `qa-db-bootstrap` (list and `appproject-platform.yaml`), `qa` in the `environment` list of `db-bootstrap/values.schema.json`, and the
+   seven password SecureStrings ([db-bootstrap](../db-bootstrap/README.md)).
+8. Terraform (infra repository): the environment's secret role, database and cache, the DNS name `qa.shop` and a certificate name for it (the wildcard `*.shop.platform-demo.click` covers all of them).
 
 `.github/scripts/render-envs.py` checks steps 2 to 6 and the uniqueness of hosts, parameter paths and Application names, so the
-pull request fails instead of the first sync. Step 7 and the SecureString cannot be checked from this repository.
+pull request fails instead of the first sync. Steps 7 and 8 and the SecureStrings cannot be checked from this repository.
 
 ## Terraform's part (not in this repository)
 

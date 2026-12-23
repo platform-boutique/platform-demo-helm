@@ -1,0 +1,35 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: { name: db-bootstrap }
+# The Job of chart db-bootstrap runs in <env>-db-bootstrap, a namespace of the strictest type (profile workload). Its pod passes every
+# rule of that type under its own name and ServiceAccount, is placed on the environment's pool (the only one its database admits), and
+# reads only its environment's secrets.
+policies:
+  - ../../.rendered/identity.yaml
+  - ../../.rendered/images.yaml
+  - ../../.rendered/hardening.yaml
+  - ../../.rendered/placement.yaml
+  - ../../.rendered/secrets.yaml
+  - ../../.rendered/mesh.yaml
+resources: [resources.yaml]
+values:
+  namespaceSelector:
+    - {"name": "dev-db-bootstrap", "labels": {"kubernetes.io/metadata.name": "dev-db-bootstrap", "platform.demo/profile": "workload", "platform.demo/tenant": "dev", "pod-security.kubernetes.io/enforce": "restricted", "istio.io/dataplane-mode": "ambient"}}
+results:
+  - { policy: pd-pod-identity, isValidatingPolicy: true, kind: Pod, resources: [job], result: pass }
+  - { policy: pd-pod-identity, isValidatingPolicy: true, kind: Pod, resources: [other-service-account, unlisted-name], result: fail }
+  - { policy: pd-image-source, isValidatingPolicy: true, kind: Pod, resources: [job], result: pass }
+  - { policy: pd-image-source, isValidatingPolicy: true, kind: Pod, resources: [image-by-tag], result: fail }
+  - { policy: pd-require-resources, isValidatingPolicy: true, kind: Pod, resources: [job], result: pass }
+  - { policy: pd-readonly-rootfs, isValidatingPolicy: true, kind: Pod, resources: [job], result: pass }
+  - { policy: pd-readonly-rootfs, isValidatingPolicy: true, kind: Pod, resources: [writable-rootfs], result: fail }
+  - { policy: pd-service-account, isValidatingPolicy: true, kind: Pod, resources: [job], result: pass }
+  - { policy: pd-service-account, isValidatingPolicy: true, kind: Pod, resources: [token-mounted], result: fail }
+  # a Job runs to completion: no probes asked
+  - { policy: pd-require-probes, isValidatingPolicy: true, kind: Pod, resources: [job], result: skip }
+  - { policy: pd-mesh-no-opt-out, isValidatingPolicy: true, kind: Pod, resources: [job], result: pass }
+  - { policy: pd-placement-dev-mutate, isMutatingPolicy: true, kind: Pod, resources: [job], patchedResources: patched.yaml, result: pass }
+  - { policy: pd-placement-dev, kind: Pod, resources: [job], result: pass }
+  - { policy: pd-placement-dev, kind: Pod, resources: [prod-pool], result: fail }
+  - { policy: pd-secret-store-dev, isValidatingPolicy: true, kind: ExternalSecret, resources: [passwords, master], result: pass }
+  - { policy: pd-secret-store-dev, isValidatingPolicy: true, kind: ExternalSecret, resources: [prod-master], result: fail }
