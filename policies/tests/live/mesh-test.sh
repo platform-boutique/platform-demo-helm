@@ -11,8 +11,10 @@
 #   denied    the waypoint refused it (PERMISSION_DENIED, "RBAC: access denied")
 #   nothing   no connection: Cilium or ztunnel refused it. In the mesh a TCP connect always succeeds (ztunnel accepts it), so every probe
 #             needs an application answer.
+# Port 15008 is probed with a TLS handshake: it answers no plaintext gRPC, so a gRPC probe reports "nothing" with the wall wide open.
 #
 # Optional, for section 5: OWN_DB=host:5432, OTHER_DB=host:5432 and OTHER_CACHE=host:6379 (this and another environment's RDS and ElastiCache).
+# The other environment must run on the other node pool (dev and stage: prod's; prod: dev's): a database admits its whole node pool.
 set -u
 ENV=${ENV:?set ENV=dev, stage or prod}
 case $ENV in
@@ -192,6 +194,8 @@ checkout does not reach the replication port of Kafka|tls|$KAFKA:9091|nothing
 checkout does not reach the agent port of Kafka|tls|$KAFKA:8443|nothing
 behave|behave|mesh-test.$REC.svc.cluster.local:9000|answer
 "
+# "nothing" proves something only if there is a pod to refuse it
+running() { [ -n "$(kubectl -n "$1" get pod -l "$2" --field-selector=status.phase=Running -o name 2>/dev/null)" ]; }
 for o in $OTHERS; do
   ip=$(kubectl -n "$o-payment-service" get pod -l app.kubernetes.io/name=payment-service --field-selector=status.phase=Running -o jsonpath='{.items[0].status.podIP}' 2>/dev/null)
   # without a running target "nothing" would prove nothing
@@ -199,10 +203,12 @@ for o in $OTHERS; do
   gw=$([ "$o" = prod ] && echo prod-istio.prod-gateway || echo other-istio.gateway-system)
   LIST+="$ENV cannot call payment of $o|rpc|$(svc "$o" payment-service 50051)|nothing
 $ENV cannot call a pod of $o|rpc|$ip:50051|nothing
-$ENV cannot use the waypoint of $o|rpc|waypoint.$o-waypoint.svc.cluster.local:15008|nothing
-$ENV cannot reach Kafka of $o|tls|shop-kafka-brokers.$o-kafka.svc.cluster.local:9093|nothing
-$ENV cannot reach the gateway of $o from inside|http|$gw.svc.cluster.local:80|nothing
+$ENV cannot use the waypoint of $o|tls|waypoint.$o-waypoint.svc.cluster.local:15008|nothing
 "
+  if running "$o-kafka" strimzi.io/name=shop-kafka; then LIST+="$ENV cannot reach Kafka of $o|tls|shop-kafka-brokers.$o-kafka.svc.cluster.local:9093|nothing
+"; else echo "SKIP  $ENV -> $o: Kafka of $o is not running"; fi
+  if running "${gw#*.}" "gateway.networking.k8s.io/gateway-name=${gw%-istio.*}"; then LIST+="$ENV cannot reach the gateway of $o from inside|http|$gw.svc.cluster.local:80|nothing
+"; else echo "SKIP  $ENV -> $o: the gateway of $o is not running"; fi
 done
 start mesh-test-checkout "$CHK" checkout-service "$(cases <<<"$LIST")" 15
 start mesh-test-rec "$REC" recommendation-service "$(cases <<<"recommendation calls the catalog|rpc|$(svc "$ENV" product-catalog-service 3550)|answer
@@ -211,7 +217,7 @@ recommendation may not call checkout|rpc|$(svc "$ENV" checkout-service 5050)|den
 recommendation may not call cart|rpc|$(svc "$ENV" cart-service 7070)|denied
 recommendation does not reach Kafka at all|tls|$KAFKA:9093|nothing")" 15
 start mesh-test-outside default "" "$(cases <<<"a pod outside the environments cannot call payment|rpc|$(svc "$ENV" payment-service 50051)|nothing
-a pod outside the environments cannot call the waypoint|rpc|$WPIP:15008|nothing")" 15
+a pod outside the environments cannot call the waypoint|tls|$WPIP:15008|nothing")" 15
 BEHAVE=""
 results mesh-test-checkout "$CHK"; results mesh-test-rec "$REC"; results mesh-test-outside default
 
@@ -234,10 +240,11 @@ spec:
   endpointSelector: { matchLabels: { app.kubernetes.io/name: payment-service } }
   ingress: [{ fromEndpoints: [{ matchLabels: { "k8s:io.kubernetes.pod.namespace": default } }] }]
 YAML
+  since=$SECONDS   # the log check below must not be satisfied by the refusal of an earlier run
   start mesh-test-plain default "" "$(cases <<<"plain gRPC straight to a payment pod|rpc|$PAYIP:50051|nothing")" 15
   results mesh-test-plain default
   expect "it arrived and ztunnel refused it (log of ztunnel)" yes \
-    "$(kubectl -n istio-system logs -l app=ztunnel --tail=-1 --since=3m 2>/dev/null | grep -F "dst.addr=$PAYIP:50051 " | grep -qiE 'error|denied|rejected' && echo yes || echo no)"
+    "$(kubectl -n istio-system logs -l app=ztunnel --tail=-1 --since=$((SECONDS-since))s 2>/dev/null | grep -F "dst.addr=$PAYIP:50051 " | grep -qiE 'error|denied|rejected' && echo yes || echo no)"
 fi
 
 echo "== 5. data of other environments"

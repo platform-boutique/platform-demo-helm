@@ -24,9 +24,6 @@ spec:
         {{- end }}
       timeouts:
         request: {{ $r.timeout }}
-        {{- with $r.perTry }}
-        backendRequest: {{ . }}
-        {{- end }}
       {{- with $r.retries }}
       retry: { attempts: {{ . }}, backoff: 25ms }
       {{- end }}

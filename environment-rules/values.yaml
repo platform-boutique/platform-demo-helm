@@ -57,7 +57,8 @@ maxRequests: 1024
 #   callers  the services that may call it; nobody else can, not even through the waypoint
 #   routes   groups of methods with the same limits. `timeout` is a backstop: longer than the longest deadline of any caller
 #            (~/Desktop/platform-demo-notes/p1/P1-10-deadlines.md, section 2). `retries` only for methods that change nothing: Istio then
-#            retries on connect failures and on the gRPC status UNAVAILABLE and CANCELLED. `perTry` where two tries fit into the timeout.
+#            retries on connect failures and on the gRPC status UNAVAILABLE and CANCELLED, not on a slow answer. No `perTry`: Istio's
+#            retry conditions do not include a try that timed out, so it only cuts the call short (measured on a kind cluster).
 # A method that is not listed gets no timeout and no retry (health checks, new methods).
 services:
   ad-service:
@@ -81,7 +82,7 @@ services:
     port: 7000
     callers: [frontend, checkout-service]
     routes:
-      - { service: hipstershop.CurrencyService, methods: [Convert, GetSupportedCurrencies], timeout: 3500ms, retries: 1, perTry: 1s }
+      - { service: hipstershop.CurrencyService, methods: [Convert, GetSupportedCurrencies], timeout: 3500ms, retries: 1 }
   email-service:
     port: 8080
     callers: [frontend]   # the mailbox. Not checkout: it calls SendOrderConfirmation only without Kafka, which every environment has
@@ -118,8 +119,7 @@ services:
         methods: [GetProduct, ListProductsFiltered, ListCategories, SearchProducts]
         timeout: 3500ms
         retries: 1
-        perTry: 1s
-      - { service: hipstershop.ProductCatalogService, methods: [ListProducts], timeout: 2500ms, retries: 1, perTry: 1s }
+      - { service: hipstershop.ProductCatalogService, methods: [ListProducts], timeout: 2500ms, retries: 1 }
   recommendation-service:
     port: 8080
     callers: [frontend]
@@ -135,7 +135,7 @@ services:
     port: 50051
     callers: [frontend, checkout-service]
     routes:
-      - { service: hipstershop.ShippingService, methods: [GetQuote], timeout: 3500ms, retries: 1, perTry: 1s }
+      - { service: hipstershop.ShippingService, methods: [GetQuote], timeout: 3500ms, retries: 1 }
       - { service: hipstershop.ShippingService, methods: [ShipOrder], timeout: 6s }
   user-service:
     port: 8086
