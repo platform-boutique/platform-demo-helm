@@ -19,6 +19,11 @@ echo "::group::kyverno test"
 kyverno test policies/tests
 echo "::endgroup::"
 
+# What `kyverno test` cannot express (exec, attach, debug, and namespaces no policy selects).
+echo "::group::admission cases"
+python3 policies/tests/admission/test.py
+echo "::endgroup::"
+
 # The Kyverno CLI cannot verify signatures offline, so who may sign our images (pd-verify-images, verifyImages.signers) is tested on the
 # certificate identities themselves: allowed and refused fixtures against the rendered policy and the regexp of the Helm CI gate.
 echo "::group::signer identities"
