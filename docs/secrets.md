@@ -68,7 +68,7 @@ written by `infra/terraform` and must not be edited by hand.
 | `/platform-demo/{prod,stage,dev}/user-db/postgres-password` | `<env>-user-service/user-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the user-db StatefulSet and user-service of each environment | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
 | `/platform-demo/{prod,stage,dev}/{email-db,payment-db}/postgres-password` | `<env>-db-bootstrap/db-bootstrap`, key `email-db` / `payment-db` | chart `db-bootstrap` (sets it as the database role's password) | typed | `openssl rand -hex 32`, a different value per environment |
 | `/platform-demo/{prod,stage,dev}/kafka/{checkout-service,order-service,email-service}/password` (9 SecureStrings) | `<env>-kafka/<service>-kafka-password` `password` (the SCRAM password of the KafkaUser) and `<env>-<service>/kafka-credentials` `KAFKA_SASL_PASSWORD` (same value, read twice) | the Kafka of that environment (chart `strimzi-kafka`) and the service | typed | `openssl rand -hex 32` (a different value per service and environment; no commas, the services take it as it is) |
-| `/platform-demo/github/token` | `backstage/backstage-secrets` `GITHUB_TOKEN` | Backstage (catalog discovery, users and teams) | typed | GitHub fine-grained token (or GitHub App) owned by the organisation: read-only *Contents* and *Metadata* on all repositories, *Members* read on the organisation |
+| `/platform-demo/github/token` | `backstage/backstage-secrets` `GITHUB_TOKEN` | Backstage (catalog discovery, users and teams) | typed | a GitHub token with the permissions in [The GitHub token](#the-github-token) |
 | `/platform-demo/dockerhub/username` | `kyverno/dockerhub-read` (username) | Kyverno image-signature verification | typed | the Docker Hub user name |
 | `/platform-demo/dockerhub/token` | `kyverno/dockerhub-read` (password) | Kyverno | typed | Docker Hub: *Account settings, Personal access tokens*, permission **Public Repo Read-only** |
 | `/platform-demo/rds/backstage/host` | `backstage-secrets` `POSTGRES_HOST` | Backstage | Terraform | (String) RDS endpoint address |
@@ -111,6 +111,21 @@ aws ssm put-parameter --region us-east-1 --name /platform-demo/backstage/auth-se
 The Argo CD and Backstage client secrets are used on both sides of the login, which is why each is **one** parameter read by two
 ExternalSecrets: change it in SSM, and within an hour (`refreshInterval`) Dex, Argo CD and Backstage all see the new value
 (Reloader restarts Dex and Backstage; Argo CD re-reads its Secret).
+
+## The GitHub token
+
+Backstage reads the organisation's repositories, members and teams with `/platform-demo/github/token`. A classic personal access token
+(GitHub: *Settings, Developer settings, Personal access tokens, Tokens (classic)*) needs these scopes:
+
+| Scope | For |
+|---|---|
+| `read:org` | the organisation's members and teams |
+| `read:user`, `user:email` | the members' names and e-mail addresses. Without these two the import fails with `INSUFFICIENT_SCOPES`, the catalog has no users and signing in to Backstage says "User not found" |
+
+Reading the organisation's repositories needs no scope, because they are public: do not give the token `repo`, which can write. Changing
+a classic token's scopes keeps its value, so the parameter stays as it is. A fine-grained token or a GitHub App owned by the organisation
+is the narrower alternative (read-only *Contents* and *Metadata* on all repositories, *Members* read on the organisation); the user import
+has not been run with one.
 
 ## Order, and what happens when something is missing
 
