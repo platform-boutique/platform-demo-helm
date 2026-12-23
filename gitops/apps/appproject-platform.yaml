@@ -37,7 +37,13 @@ spec:
     - { name: in-cluster, namespace: prod-checkout-service }
     - { name: in-cluster, namespace: prod-order-service }
     - { name: in-cluster, namespace: prod-email-service }
-    # the databases of an environment (chart db-bootstrap)
+    # the databases of an environment (chart db-bootstrap), and each database's URL and CA in the namespace of the service that uses it
+    # (the Kafka client namespaces above are two of them). Only dev has a database so far.
+    - { name: in-cluster, namespace: dev-product-catalog-service }
+    - { name: in-cluster, namespace: dev-review-service }
+    - { name: in-cluster, namespace: dev-user-service }
+    - { name: in-cluster, namespace: dev-inventory-service }
+    - { name: in-cluster, namespace: dev-payment-service }
     - { name: in-cluster, namespace: dev-db-bootstrap }
     - { name: in-cluster, namespace: stage-db-bootstrap }
     - { name: in-cluster, namespace: prod-db-bootstrap }

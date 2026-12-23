@@ -24,14 +24,15 @@ masterSecret:
 # One database and one login role per service; the role owns its database and nobody else may connect to it (DB-2).
 #   secret    <ssmPrefix>/<env>/<secret>/postgres-password is the role's password (SecureString, typed by hand)
 #   database, user   the names the service's DATABASE_URL uses
+#   service   the service that connects: its namespace <environment>-<service> gets the Secret and the ConfigMap of clients.yaml
 databases:
-  - { secret: product-catalog-db, database: product_catalog, user: catalog_user }
-  - { secret: review-db,          database: reviews,         user: reviews }
-  - { secret: user-db,            database: users,           user: users }
-  - { secret: order-db,           database: orders,          user: orders }
-  - { secret: inventory-db,       database: inventory,       user: inventory }
-  - { secret: email-db,           database: email,           user: email }
-  - { secret: payment-db,         database: payment,         user: payment }
+  - { secret: product-catalog-db, database: product_catalog, user: catalog_user, service: product-catalog-service }
+  - { secret: review-db,          database: reviews,         user: reviews,      service: review-service }
+  - { secret: user-db,            database: users,           user: users,        service: user-service }
+  - { secret: order-db,           database: orders,          user: orders,       service: order-service }
+  - { secret: inventory-db,       database: inventory,       user: inventory,    service: inventory-service }
+  - { secret: email-db,           database: email,           user: email,        service: email-service }
+  - { secret: payment-db,         database: payment,         user: payment,      service: payment-service }
 
 # The VPC: the database has a private address in it. The pod CIDR is separate, so this opens nothing inside the cluster.
 vpcCidr: 10.0.0.0/16

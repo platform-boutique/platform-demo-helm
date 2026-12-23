@@ -251,11 +251,15 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
                 error(f"{what} uses the store '{ref['name']}', not one of tenant '{tenant}' (secretStores of the policies)")
             if tenant == "platform" and ns not in esc.get("platformNamespaces", []):
                 error(f"{what}: '{ns}' is missing from platformNamespaces of external-secrets-config (the store would refuse it)")
-            keys = [e["remoteRef"]["key"] for e in d["spec"].get("data", [])]
-            if tenant in env_namespaces:
-                # Parameter Store paths start with "/", Secrets Manager names do not
-                own = f"{prefix}/{tenant}/" if ref["name"].startswith("aws-parameter-store") else f"{prefix.lstrip('/')}/{tenant}/"
-                for key in keys:
+            # an entry may name its own store (data[].sourceRef), which then decides
+            for entry in d["spec"].get("data", []):
+                store = entry.get("sourceRef", {}).get("storeRef", {}).get("name", ref["name"])
+                key = entry["remoteRef"]["key"]
+                if store not in stores.get(tenant, []):
+                    error(f"{what} reads '{key}' through the store '{store}', not one of tenant '{tenant}' (secretStores of the policies)")
+                if tenant in env_namespaces:
+                    # Parameter Store paths start with "/", Secrets Manager names do not
+                    own = f"{prefix}/{tenant}/" if store.startswith("aws-parameter-store") else f"{prefix.lstrip('/')}/{tenant}/"
                     if not key.startswith(own):
                         error(f"{what} reads '{key}': environment {tenant} may read only {own}")
 

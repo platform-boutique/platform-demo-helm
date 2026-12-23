@@ -1,0 +1,47 @@
+{{- /*
+What each service needs to connect to its database, in the service's own namespace (<environment>-<service>):
+  database-credentials   DATABASE_URL: endpoint from Terraform's parameters, TLS with full verification (rds.force_ssl), and the role's
+                         password, the same parameter the Job sets on the role
+  database-ca            ca.crt, the PUBLIC certificate authorities of RDS. The service mounts it at /etc/database-ca, the path in
+                         DATABASE_URL.
+*/ -}}
+{{- range $db := .Values.databases }}
+{{- $ns := printf "%s-%s" $.Values.environment $db.service }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: database-ca
+  namespace: {{ $ns }}
+  labels: {{- include "dbb.labels" $ | nindent 4 }}
+data:
+  ca.crt: |
+    {{- $.Files.Get "files/rds-ca-us-east-1.crt" | nindent 4 }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: database-credentials
+  namespace: {{ $ns }}
+  labels: {{- include "dbb.labels" $ | nindent 4 }}
+spec:
+  refreshInterval: {{ $.Values.refreshInterval }}
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-{{ $.Values.environment }} }
+  target:
+    name: database-credentials
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        # the password is percent-encoded: any character may be typed into the parameter
+        DATABASE_URL: 'postgres://{{ $db.user }}:{{ `{{ .password | urlquery | replace "+" "%20" }}` }}@{{ `{{ .host }}:{{ .port }}` }}/{{ $db.database }}?sslmode=verify-full&sslrootcert=/etc/database-ca/ca.crt'
+  data:
+    {{- range list "host" "port" }}
+    - secretKey: {{ . }}
+      remoteRef:
+        key: {{ printf "%s/%s/rds/%s" $.Values.ssmPrefix $.Values.environment . }}
+    {{- end }}
+    - secretKey: password
+      remoteRef:
+        key: {{ printf "%s/%s/%s/postgres-password" $.Values.ssmPrefix $.Values.environment $db.secret }}
+{{- end }}

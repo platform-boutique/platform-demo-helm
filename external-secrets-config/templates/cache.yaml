@@ -1,0 +1,37 @@
+{{- range $env := .Values.cache.environments }}
+{{- $ssm := printf "%s/%s/valkey" $.Values.ssmPrefix $env }}
+---
+# The connection string of the environment's cache, in the cart's namespace: endpoint and user from Parameter Store, the password from
+# Secrets Manager (TLS and a password are required by ElastiCache Serverless). Terraform writes both.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $.Values.cache.secretName }}
+  namespace: {{ $env }}-{{ $.Values.cache.service }}
+  labels:
+    {{- include "esc.labels" $ | nindent 4 }}
+    platform.demo/env: {{ $env }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  refreshInterval: {{ $.Values.refreshInterval }}
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-{{ $env }} }
+  target:
+    name: {{ $.Values.cache.secretName }}
+    creationPolicy: Owner
+    template:
+      data:
+        REDIS_ADDR: '{{ `{{ .host }}:{{ .port }},ssl=true,user={{ .username }},password={{ .password }}` }}'
+  data:
+    {{- range list "host" "port" "username" }}
+    - secretKey: {{ . }}
+      remoteRef:
+        key: {{ $ssm }}/{{ . }}
+    {{- end }}
+    - secretKey: password
+      sourceRef:
+        storeRef: { kind: ClusterSecretStore, name: aws-secrets-manager-{{ $env }} }
+      remoteRef:
+        key: {{ $ssm | trimPrefix "/" }}
+        property: password
+{{- end }}

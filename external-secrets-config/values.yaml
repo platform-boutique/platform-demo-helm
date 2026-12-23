@@ -70,7 +70,14 @@ shop:
   environments:
     - { name: prod,  namespace: prod-product-catalog-service,  passwordPath: prod/product-catalog-db/postgres-password }
     - { name: stage, namespace: stage-product-catalog-service, passwordPath: stage/product-catalog-db/postgres-password }
-    - { name: dev,   namespace: dev-product-catalog-service,   passwordPath: dev/product-catalog-db/postgres-password }
+
+# The cart's cache (ElastiCache Serverless, Terraform), one Secret per environment that has one: <env>-<service>/<secretName> with
+# REDIS_ADDR = host:port,ssl=true,user=...,password=... Host, port and user are the parameters <ssmPrefix>/<env>/valkey/*, the password is
+# in the Secrets Manager secret <ssmPrefix without the leading slash>/<env>/valkey. Both are written by Terraform.
+cache:
+  environments: [dev]
+  service: cart-service
+  secretName: cache-credentials
 
 # The databases of inventory-, order-, review- and user-service (in-cluster StatefulSets, like product-catalog-db): one Secret per database and
 # environment in the service's namespace, the password from its own SecureString <ssmPrefix>/<env>/<name>/postgres-password. OFF until the 12

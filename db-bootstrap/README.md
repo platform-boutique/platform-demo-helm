@@ -16,11 +16,21 @@ so this runs in the cluster: a Job in `<env>-db-bootstrap`, deployed by the add-
 The role owns its database (the services create their own tables), and no other service's role may connect to it. The job creates no
 tables and drops nothing.
 
+## What the services get
+
+In each service's namespace `<env>-<service>` the chart also puts (`templates/clients.yaml`):
+
+- the Secret `database-credentials`, key `DATABASE_URL`: `postgres://<role>:<password>@<host>:<port>/<database>?sslmode=verify-full&sslrootcert=/etc/database-ca/ca.crt`,
+  the password percent-encoded;
+- the ConfigMap `database-ca`, key `ca.crt`: the same certificate bundle. The service mounts it at `/etc/database-ca` (`envs/<env>/values/`).
+
+Adding a database: one line in `databases` (with its `service`) and that namespace in the destinations of `gitops/apps/appproject-platform.yaml`.
+
 ## What it needs
 
 - From Terraform: `/platform-demo/<env>/rds/{host,port}` and the RDS-managed master secret (found by its tag
   `platform.demo/db=platform-demo-<env>`), readable by the environment's secret stores.
-- The seven password parameters above. A missing one keeps the Secret from being created and the sync from reaching the Job.
+- The seven password parameters above. A missing one keeps the Secrets from being created and the sync from reaching the Job.
 - TLS: the job connects with `sslmode=verify-full` against `files/rds-ca-us-east-1.crt`, the public certificate bundle of RDS in
   us-east-1, from `https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem`
   (SHA-256 `b1711d12bae51838581281e23b6cb97b1074016873b4dafc80ed14002462dd77`). Another region needs its own file.
@@ -42,4 +52,5 @@ kubectl -n dev-db-bootstrap logs job/db-bootstrap       # one line per database,
 
 Only environments whose database Terraform creates have the add-on. After adding the environment to `data_environments` in the infra
 repository: create `clusters/main/values/<env>-db-bootstrap.yaml` (`environment: <env>`) and add the line to `clusters/main/addons.yaml`.
-The namespace and the AppProject destination exist already.
+The namespace and the AppProject destination of the job exist already; add the services' namespaces `<env>-<service>` to the
+destinations of `gitops/apps/appproject-platform.yaml`.
