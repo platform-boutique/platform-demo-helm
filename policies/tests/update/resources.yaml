@@ -105,6 +105,34 @@ spec:
       securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
 status: { phase: Succeeded }
 ---
+# After break-glass: the pod keeps its debug container, and the annotation must still come off
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debugged
+  namespace: dev-frontend
+  labels: { app.kubernetes.io/name: frontend, pod-template-hash: 5f7d9c8b6d, backstage.io/kubernetes-id: frontend }
+  annotations: { ambient.istio.io/redirection: enabled }
+spec:
+  nodeName: ip-10-0-1-23.ec2.internal
+  nodeSelector: { platform.demo/pool: nonprod }
+  priorityClassName: nonprod-dev
+  priority: 500
+  serviceAccountName: frontend
+  automountServiceAccountToken: false
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }
+  containers:
+    - name: server
+      image: "mladenovskistefan/frontend@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      readinessProbe: { tcpSocket: { port: 8080 } }
+      livenessProbe: { tcpSocket: { port: 8080 } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+  ephemeralContainers: [{ name: debugger, image: "busybox:1.37.0", targetContainerName: server }]
+---
 apiVersion: v1
 kind: Pod
 metadata:

@@ -1,14 +1,18 @@
-{{- /* Allowed registries/repositories and digest pinning, one policy per scope with that scope's allow-list. */ -}}
+{{- /*
+Allowed registries/repositories and digest pinning, one policy per scope with that scope's allow-list.
+Not the ephemeral (debug) containers: a pod cannot be created with them and an update of the pod cannot change them; they are added
+through the subresource pods/ephemeralcontainers, which these rules do not match (pd-no-exec-without-break-glass guards it). Judging
+them on the pod would only refuse every later update of a debugged pod, the removal of the break-glass annotation included.
+*/ -}}
 {{- range $scope, $cfg := .Values.images }}
 {{- include "pd.vpol" (dict "root" $ "name" "image-source" "scopes" (list $scope)
   "title" "Images come from allowed repositories, pinned by digest"
-  "description" "Every container (init, regular, ephemeral) must use an image from the scope's repository allow-list. Tags are not accepted except for repositories explicitly exempted; :latest is never accepted."
+  "description" "Every container (init and regular) must use an image from the scope's repository allow-list. Tags are not accepted except for repositories explicitly exempted; :latest is never accepted."
   "rules" (include "pd.podRules" $)
   "variables" (printf `- name: refs
   expression: >-
     object.spec.containers.map(c, c.image) +
-    (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : []) +
-    (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers.map(c, c.image) : [])
+    (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : [])
 - name: allowed
   expression: '%s'
 - name: digestExempt
