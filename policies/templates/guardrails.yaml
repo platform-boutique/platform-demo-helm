@@ -31,12 +31,16 @@
 
 {{- include "pd.vpol" (dict "root" . "name" "restrict-route-hostnames" "scopes" (list "workload")
   "title" "HTTPRoutes only claim our domain"
-  "description" "A route must name its hostnames and every one must be under the platform domain, so nobody can capture traffic for another host on the shared Gateway."
+  "description" "A route must name its hostnames and every one must be under the platform domain, so nobody can capture traffic for another host on the shared Gateway. Routes attached only to a Service (timeouts and retries at the waypoint) have no hostnames."
   "clusterWide" true
   "rules" `- apiGroups: ["gateway.networking.k8s.io"]
   apiVersions: ["*"]
   operations: ["CREATE", "UPDATE"]
   resources: ["httproutes"]`
+  "matchConditions" `- name: not-a-mesh-route
+  expression: >-
+    !(has(object.spec.parentRefs) && size(object.spec.parentRefs) > 0 &&
+      object.spec.parentRefs.all(p, has(p.kind) && p.kind == 'Service'))`
   "variables" (printf `- name: domain
   expression: "'.%s'"` .Values.domain)
   "validations" `- expression: >-
