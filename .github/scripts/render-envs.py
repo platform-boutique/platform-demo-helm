@@ -382,6 +382,10 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
         values = src.get("helm", {}).get("valuesObject", {})
         if sorted(values.get("watchNamespaces", [])) != sorted(e["namespace"] for e in kafka_addons):
             error(f"{OPERATOR_APP}: watchNamespaces {values.get('watchNamespaces')} must be exactly the namespaces of the {KAFKA_CHART} add-ons ({[e['namespace'] for e in kafka_addons]})")
+        operator_env = {e["name"]: e.get("value") for e in values.get("extraEnvs", [])}
+        restricted = any(declared.get(e["namespace"], {}).get("podSecurity") == "restricted" for e in kafka_addons)
+        if restricted and operator_env.get("STRIMZI_POD_SECURITY_PROVIDER_CLASS") != "restricted":
+            error(f"{OPERATOR_APP}: the Kafka namespaces enforce Pod Security restricted: extraEnvs must set STRIMZI_POD_SECURITY_PROVIDER_CLASS=restricted")
         known(dest, "cluster-bootstrap")
         known(dest, "project")
         plat = tenants.get(declared.get(dest, {}).get("tenant"), {})

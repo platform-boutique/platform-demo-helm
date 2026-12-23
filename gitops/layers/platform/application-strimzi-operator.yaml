@@ -39,6 +39,9 @@ spec:
         # arrives on port 15008, so they would cut the brokers off from the operator and each other. Who may reach Kafka is for the mesh
         # and the platform's own network rules; those for <env>-kafka are in chart strimzi-kafka.
         generateNetworkPolicy: false
+        # The Kafka namespaces enforce Pod Security `restricted`, and the operator's default provider (baseline) builds pods it refuses.
+        extraEnvs:
+          - { name: STRIMZI_POD_SECURITY_PROVIDER_CLASS, value: restricted }
   destination: { name: in-cluster, namespace: strimzi-system }
   syncPolicy:
     automated: { prune: true, selfHeal: true }
