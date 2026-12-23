@@ -358,6 +358,12 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
         for ns in sorted({d["metadata"]["namespace"] for d in docs if d.get("metadata", {}).get("namespace")} | {kns}):
             known(ns, "cluster-bootstrap")
             known(ns, "project")
+        # the cluster issues the CA: an ExternalSecret that copies it in the same or an earlier wave waits for ever
+        wave = lambda d: int(d["metadata"].get("annotations", {}).get("argocd.argoproj.io/sync-wave", 0))
+        cluster_wave = max((wave(d) for d in docs if d.get("kind") == "Kafka"), default=0)
+        for es in (d for d in docs if d.get("kind") == "ExternalSecret" and d["spec"]["secretStoreRef"]["kind"] == "SecretStore"):
+            if wave(es) <= cluster_wave:
+                error(f"{app}: ExternalSecret {es['metadata']['namespace']}/{es['metadata']['name']} (wave {wave(es)}) must come after the Kafka cluster (wave {cluster_wave})")
         if declared.get(kns, {}).get("profile") != "kafka":
             error(f"{boot}: Kafka namespace '{kns}' must have profile kafka")
         tenant = declared.get(kns, {}).get("tenant")
