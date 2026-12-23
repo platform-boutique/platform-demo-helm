@@ -1,0 +1,24 @@
+# Grafana's dashboards: the ConfigMap grafana-dashboards, built with Kustomize from the JSON files of the observability repository. The
+# chart grafana (clusters/main/addons.yaml) mounts it; Grafana reads a change within about a minute, without a restart.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana-dashboards
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/platform-boutique/platform-demo-observability.git
+    targetRevision: main
+    path: grafana
+  destination: { name: in-cluster, namespace: monitoring }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry:
+      limit: -1
+      refresh: true
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

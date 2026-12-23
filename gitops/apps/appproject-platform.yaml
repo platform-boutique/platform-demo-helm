@@ -11,6 +11,7 @@ spec:
     - https://github.com/platform-boutique/platform-demo-helm.git
     - https://kubernetes-sigs.github.io/metrics-server/
     - https://strimzi.io/charts/
+    - https://github.com/platform-boutique/platform-demo-observability.git   # Grafana's dashboards
   destinations:
     - { name: in-cluster, namespace: gateway-system }
     - { name: in-cluster, namespace: prod-gateway }
@@ -50,6 +51,7 @@ spec:
     # observability stacks (chart observability)
     - { name: in-cluster, namespace: stage-monitoring }
     - { name: in-cluster, namespace: prod-monitoring }
+    - { name: in-cluster, namespace: monitoring }
     - { name: in-cluster, namespace: node-collector }
   clusterResourceWhitelist:
     - { group: rbac.authorization.k8s.io, kind: ClusterRole }

@@ -96,6 +96,7 @@ images:
       - index.docker.io/grafana/tempo
       - index.docker.io/grafana/pyroscope
       - index.docker.io/grafana/alloy
+      - index.docker.io/grafana/grafana
     # Argo CD's chart pins tags, not digests (upstream releases are immutable, but not by digest).
     digestExempt:
       - quay.io/argoproj/argocd

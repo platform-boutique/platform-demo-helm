@@ -55,7 +55,7 @@ routes:
   shop:        { gateway: prod, namespace: prod-frontend,  service: frontend, port: 80, host: shop, timeout: 35s }
   shop-dev:    { namespace: dev-frontend,   service: frontend, port: 80, host: dev.shop, timeout: 35s }
   shop-stage:  { namespace: stage-frontend, service: frontend, port: 80, host: stage.shop, timeout: 35s }
-  grafana:   { namespace: monitoring,    service: grafana,       port: 3000, host: grafana, enabled: false }   # no Grafana until the observability stacks (P5)
+  grafana:   { namespace: monitoring,    service: grafana,       port: 3000, host: grafana }
   argocd:    { namespace: argocd,        service: argocd-server, port: 80,   host: argocd }
   backstage: { namespace: backstage,     service: backstage,     port: 80,   host: backstage }
   dex:       { namespace: sso,           service: dex,           port: 80,   host: dex }

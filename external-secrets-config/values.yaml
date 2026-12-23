@@ -22,6 +22,7 @@ platformNamespaces:
   - sso
   - argocd
   - kyverno
+  - monitoring
 
 # Prefix of every parameter (Terraform and the people who type the secrets use the same one).
 ssmPrefix: /platform-demo
@@ -90,6 +91,9 @@ shopDatabases:
     - { name: review-db,    service: review-service,    database: reviews,   user: reviews }
     - { name: user-db,      service: user-service,      database: users,     user: users }
 
-# Grafana is not deployed on AWS (yet): its OIDC client secret and the Backstage Grafana token are only read when this is true.
+# Grafana signs people in through Dex: both read the client secret at sso/grafana-client-secret (typed by hand, docs/secrets.md). It must
+# exist before this is true: without it Dex gets no Secret at all.
 grafana:
-  enabled: false
+  enabled: true
+  namespace: monitoring
+  oidcSecretName: grafana-oidc

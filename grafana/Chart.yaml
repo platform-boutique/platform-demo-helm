@@ -1,0 +1,5 @@
+apiVersion: v2
+name: grafana
+description: The one Grafana (INFRA-PLAN OB-4), stateless, with a data source per stack and tenant, CloudWatch, and sign-in through Dex.
+type: application
+version: 0.1.0

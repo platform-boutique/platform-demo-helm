@@ -76,7 +76,7 @@ written by `infra/terraform` and must not be edited by hand.
 | `/platform-demo/rds/backstage/username` | `backstage-secrets` `POSTGRES_USER` | Backstage | Terraform | (String) `backstage` |
 | `/platform-demo/rds/backstage/database` | not read by a chart (Backstage creates one database per plugin) | documentation | Terraform | (String) `backstage` |
 | Secrets Manager: the RDS-managed secret of `platform-demo-backstage` (JSON `username`, `password`) | `backstage-secrets` `POSTGRES_PASSWORD` (property `password`) | Backstage | RDS (managed, rotated every 7 days) | none; found by name (`rds!db-*`) and tag (`platform.demo/db: platform-demo-backstage`) by the ExternalSecret, so the random id never reaches Git (needs `secretsmanager:ListSecrets` for the operator role) |
-| `/platform-demo/sso/grafana-client-secret`, `/platform-demo/grafana/backstage-token` | only when `grafana.enabled` | Dex client `grafana`, Backstage Grafana card | typed, **only if Grafana is deployed** | `openssl rand -base64 32`; a Grafana service-account token |
+| `/platform-demo/sso/grafana-client-secret` | `sso/dex-secrets` `GRAFANA_CLIENT_SECRET`, `monitoring/grafana-oidc` `clientSecret` | Dex client `grafana`, Grafana | typed, **before the Deploy**: without it Dex gets no Secret and nobody can sign in anywhere | `openssl rand -base64 32` |
 
 Chart `db-bootstrap` reads the seven `<name>-db/postgres-password` parameters of its environment (product-catalog, review, user, order,
 inventory, email, payment), plus `/platform-demo/<env>/rds/{host,port}` and the database's master secret (both Terraform's), and creates the

@@ -37,9 +37,6 @@ spec:
     {{- include "esc.ssm" (dict "root" . "key" "BACKSTAGE_OIDC_CLIENT_SECRET" "path" "sso/backstage-client-secret") | nindent 4 }}
     {{- include "esc.ssm" (dict "root" . "key" "AUTH_SESSION_SECRET" "path" "backstage/auth-session-secret") | nindent 4 }}
     {{- include "esc.ssm" (dict "root" . "key" "GITHUB_TOKEN" "path" "github/token") | nindent 4 }}
-    {{- if .Values.grafana.enabled }}
-    {{- include "esc.ssm" (dict "root" . "key" "GRAFANA_TOKEN" "path" "grafana/backstage-token") | nindent 4 }}
-    {{- end }}
   dataFrom:
     - sourceRef: { storeRef: { kind: ClusterSecretStore, name: aws-secrets-manager-platform } }
       find:

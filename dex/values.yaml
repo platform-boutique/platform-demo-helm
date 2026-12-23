@@ -48,6 +48,11 @@ clients:
     secretEnv: ARGOCD_CLIENT_SECRET
     redirectURIs:
       - https://argocd.{{ .Values.domain }}/auth/callback
+  - id: grafana
+    name: Grafana
+    secretEnv: GRAFANA_CLIENT_SECRET
+    redirectURIs:
+      - https://grafana.{{ .Values.domain }}/login/generic_oauth
 
 # How long a login lasts. Applications keep their own session after the code exchange; this bounds token refresh.
 expiry:
