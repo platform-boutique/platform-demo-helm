@@ -41,11 +41,51 @@ configs:
     # re-enable admin by editing this ConfigMap with kubectl.
     admin.enabled: "false"
   rbac:
-    policy.default: role:readonly   # everyone who is signed in can look, not change
+    # The access roles of INFRA-PLAN 5.3.1, one per GitHub team (the same groups get the Kubernetes rights: cluster-bootstrap `access`).
+    # Signed in but in none of the four teams = nothing. Only `allow` rules, checked group by group: a person in several teams gets the
+    # sum, so admin always wins. dev, stage and prod are the AppProjects of the environments; every other project is "platform".
+    # deploy = sync, restart = the Restart action of a Deployment or StatefulSet. No `exec`: the web terminal is off (shell = kubectl).
+    policy.default: ""
     scopes: "[groups]"
     policy.csv: |
-      # Members of the maintainers team administer Argo CD.
-      g, platform-boutique:maintainers, role:admin
+      g, platform-boutique:platform-admin, role:admin
+
+      p, role:developer, projects, get, dev, allow
+      p, role:developer, projects, get, stage, allow
+      p, role:developer, projects, get, prod, allow
+      p, role:developer, applications, get, dev/*, allow
+      p, role:developer, applications, sync, dev/*, allow
+      p, role:developer, applications, action/apps/Deployment/restart, dev/*, allow
+      p, role:developer, applications, action/apps/StatefulSet/restart, dev/*, allow
+      p, role:developer, logs, get, dev/*, allow
+      p, role:developer, applications, get, stage/*, allow
+      p, role:developer, logs, get, stage/*, allow
+      p, role:developer, applications, get, prod/*, allow
+      g, platform-boutique:developer, role:developer
+
+      p, role:operator, projects, get, dev, allow
+      p, role:operator, projects, get, stage, allow
+      p, role:operator, projects, get, prod, allow
+      p, role:operator, applications, get, dev/*, allow
+      p, role:operator, applications, get, stage/*, allow
+      p, role:operator, applications, sync, stage/*, allow
+      p, role:operator, applications, action/apps/Deployment/restart, stage/*, allow
+      p, role:operator, applications, action/apps/StatefulSet/restart, stage/*, allow
+      p, role:operator, logs, get, stage/*, allow
+      p, role:operator, applications, get, prod/*, allow
+      p, role:operator, applications, sync, prod/*, allow
+      p, role:operator, applications, action/apps/Deployment/restart, prod/*, allow
+      p, role:operator, applications, action/apps/StatefulSet/restart, prod/*, allow
+      p, role:operator, logs, get, prod/*, allow
+      g, platform-boutique:operator, role:operator
+
+      # Read everything, without logs (the built-in role:readonly has them).
+      p, role:viewer, applications, get, */*, allow
+      p, role:viewer, applicationsets, get, */*, allow
+      p, role:viewer, projects, get, *, allow
+      p, role:viewer, clusters, get, *, allow
+      p, role:viewer, repositories, get, *, allow
+      g, platform-boutique:viewer, role:viewer
 
 # Single sign-on is handled by the standalone Dex (chart `dex`), not by the Dex bundled with Argo CD; no notification channels.
 dex:

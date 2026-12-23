@@ -23,3 +23,24 @@ namespaces: []
 #   platform  platform-high: CoreDNS, Karpenter, istiod, Kyverno, Argo CD, External Secrets, gateway, Strimzi, metrics-server
 #             platform-low: observability, Backstage
 priorityClasses: []
+
+# Access roles in Kubernetes (INFRA-PLAN 5.3.1, MT-7), for the same four GitHub teams as in Argo CD (gitops/argocd/values.yaml), under
+# the group names Dex puts into the `groups` claim. Nothing signs in with these groups until EKS is told to (Terraform).
+#   platform-admin  cluster-admin
+#   viewer          read, everywhere
+#   developer, operator  a level per environment, in its service, Kafka and waypoint namespaces only (nothing in platform namespaces)
+# Levels (templates/access.yaml), each contains the one before:
+#   view     read; no Secrets, no pod logs
+#   logs     + pod logs
+#   operate  + delete pods (a restart; deploys and rolling restarts go through Argo CD)
+#   develop  + exec (Kyverno still refuses it until the pod carries the break-glass annotation, policies/)
+# Nobody but platform-admin can change anything else: network walls, access rules and quotas change through Git.
+access:
+  groups:
+    platformAdmin: platform-boutique:platform-admin
+    developer: platform-boutique:developer
+    operator: platform-boutique:operator
+    viewer: platform-boutique:viewer
+  environments:   # role -> tenant -> level
+    developer: { dev: develop, stage: logs, prod: view }
+    operator: { dev: view, stage: operate, prod: operate }
