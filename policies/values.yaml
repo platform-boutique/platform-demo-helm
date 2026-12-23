@@ -148,6 +148,9 @@ verifyImages:
 # Who may change network policy and traffic-exposing objects (CiliumNetworkPolicy, NetworkPolicy, Gateway, HTTPRoute) in
 # policed namespaces: Argo CD, Kyverno's own generator, the cluster's housekeeping controllers and cluster admins.
 protectedChanges:
+  # Namespaces protected besides those of the environments (Kafka included), of the platform profile and of the gateways.
+  #   strimzi-system  the Kafka operator; its network policy comes from chart platform-network-policies (Argo CD)
+  namespaces: [strimzi-system]
   # Cluster admins on EKS arrive through access entries, which carry no Kubernetes group: they are recognised by their IAM identity
   # (regular expressions over the user name EKS gives them: arn:aws:sts::<account>:assumed-role/<role>/<session> or arn:aws:iam::<account>:user/<name>).
   # Keep in step with admin_role_names / admin_user_names in infra stacks/platform/platform.auto.tfvars.
@@ -215,6 +218,9 @@ placement:
 # kubectl exec / attach / debug into workload pods is refused unless the pod carries this annotation set to "true".
 breakGlass:
   annotation: platform.demo/break-glass
+  # Tenants whose shop namespaces are open to `kubectl exec` without it (INFRA-PLAN 5.3.1: developers get a shell in dev). attach and
+  # debug containers still need it. Who may exec at all is RBAC's (cluster-bootstrap `access`).
+  execTenants: [dev]
 
 # Defaults generated into every namespace of a type (label platform.demo/profile): a ResourceQuota and a LimitRange sized by type
 # (INFRA-PLAN MT-3; generous at first, numbers after the load test), and for service namespaces a default-deny CiliumNetworkPolicy.
