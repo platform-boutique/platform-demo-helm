@@ -52,9 +52,10 @@ forwardedProto: https
 routes:
   # The shop, one route per environment, each in the frontend's namespace of the environment (they must match envs/<env>/workloads.yaml). Prod has the
   # bare host and its own gateway; dev and stage are subdomains of it. The route name is the key, so give every environment its own.
-  shop:        { gateway: prod, namespace: prod-frontend,  service: frontend, port: 80, host: shop, timeout: 35s }
+  # collectNamespace: /collect on this host goes to the gateway collector (Service alloy, Faro port) of that observability stack (OB-6).
+  shop:        { gateway: prod, namespace: prod-frontend,  service: frontend, port: 80, host: shop, timeout: 35s, collectNamespace: prod-monitoring }
   shop-dev:    { namespace: dev-frontend,   service: frontend, port: 80, host: dev.shop, timeout: 35s }
-  shop-stage:  { namespace: stage-frontend, service: frontend, port: 80, host: stage.shop, timeout: 35s }
+  shop-stage:  { namespace: stage-frontend, service: frontend, port: 80, host: stage.shop, timeout: 35s, collectNamespace: stage-monitoring }
   grafana:   { namespace: monitoring,    service: grafana,       port: 3000, host: grafana }
   argocd:    { namespace: argocd,        service: argocd-server, port: 80,   host: argocd }
   backstage: { namespace: backstage,     service: backstage,     port: 80,   host: backstage }

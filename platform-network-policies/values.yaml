@@ -48,3 +48,9 @@ observability:
   enabled: true
   namespaces: [stage-monitoring, prod-monitoring]
   grafanaNamespace: monitoring
+  # Who may send to the gateway collector (Service alloy) of a stack: the pods of its tenant (OTLP, profiles), the gateway of its shop
+  # (browsers, /collect) and the node collector. platformPorts: the collector also takes the tenant `platform` (chart observability).
+  collectors:
+    - { namespace: stage-monitoring, tenant: stage, gatewayNamespace: gateway-system, gateway: other }
+    - { namespace: prod-monitoring, tenant: prod, gatewayNamespace: prod-gateway, gateway: prod, platformPorts: true }
+  nodeCollectorNamespace: node-collector

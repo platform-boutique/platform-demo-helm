@@ -24,4 +24,69 @@ spec:
             "k8s:io.kubernetes.pod.namespace": {{ $.Values.observability.grafanaNamespace }}
             app.kubernetes.io/name: grafana
 {{- end }}
+{{- range .Values.observability.collectors }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: gateway-collector
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "pnp.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: >-
+    The gateway collector writes as the tenant of its stack, so only that environment's pods, the browsers of its shop (through its gateway)
+    and the node collector reach it.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: alloy
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.cilium.k8s.namespace.labels.platform.demo/tenant": {{ .tenant }}
+      toPorts:
+        - ports:
+            - { port: "4317", protocol: TCP }
+            - { port: "4040", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ .gatewayNamespace }}
+            "k8s:gateway.networking.k8s.io/gateway-name": {{ .gateway }}
+      toPorts:
+        - ports:
+            - { port: "12347", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": {{ $.Values.observability.nodeCollectorNamespace }}
+      toPorts:
+        - ports:
+            - { port: "3100", protocol: TCP }
+            - { port: "9009", protocol: TCP }
+            {{- if .platformPorts }}
+            - { port: "3101", protocol: TCP }
+            - { port: "9010", protocol: TCP }
+            {{- end }}
+{{- end }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: grafana
+  namespace: {{ .Values.observability.grafanaNamespace }}
+  labels:
+    {{- include "pnp.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  description: Grafana is reached only through the Gateway.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: grafana
+  ingress:
+    {{- include "pnp.fromGateway" . | nindent 4 }}
+      toPorts:
+        - ports:
+            - { port: "3000", protocol: TCP }
 {{- end }}

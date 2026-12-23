@@ -44,7 +44,7 @@ metadata:
 spec:
   description: >-
     The Istio gateway of prod, part of the prod walls. In: HTTP from the ALB (as for the other gateway). Out: DNS, istiod and the mesh
-    port of prod's namespaces, nothing in dev, stage or the platform.
+    port of prod's namespaces and the browser port of prod's gateway collector (/collect), nothing else in dev, stage or the platform.
   endpointSelector:
     matchLabels:
       gateway.networking.k8s.io/gateway-name: {{ .Values.prodGateway.name }}
@@ -65,4 +65,11 @@ spec:
       toPorts:
         - ports:
             - { port: "15008", protocol: TCP }
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": prod-monitoring
+            app.kubernetes.io/name: alloy
+      toPorts:
+        - ports:
+            - { port: "12347", protocol: TCP }
 {{- end }}
