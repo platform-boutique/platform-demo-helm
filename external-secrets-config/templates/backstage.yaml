@@ -1,6 +1,13 @@
 # backstage/backstage-secrets: everything the Backstage Deployment reads (backstage/templates/backstage.yaml).
 # Until the Secret exists the pod waits in CreateContainerConfigError (the kubelet retries by itself, no crash loop);
 # the operator retries with back-off while a parameter is still missing.
+#
+# One ExternalSecret for the whole Secret: the operator refuses to merge into a Secret that another ExternalSecret owns
+# (SecretOwnedByOther). The values come from Parameter Store, except the database password: the RDS-managed master password, read from
+# Secrets Manager through the entry's own store (dataFrom sourceRef). RDS names that secret `rds!db-<random id>` and the id changes every
+# time the database is built, so it cannot be written down in Git: it is FOUND by name pattern and tag (every database has such a secret;
+# only Backstage's carries the tag, see values `rds`). The secret is JSON {username,password}: it is read under the key
+# POSTGRES_PASSWORD, and the template keeps only the password. Rotated by RDS every 7 days; Reloader restarts Backstage.
 {{- $r := .Values.rds }}
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -16,6 +23,12 @@ spec:
   target:
     name: {{ .Values.backstage.secretName }}
     creationPolicy: Owner
+    template:
+      engineVersion: v2
+      # Keep every value read below; only POSTGRES_PASSWORD is rewritten.
+      mergePolicy: Merge
+      data:
+        POSTGRES_PASSWORD: '{{ "{{ (.POSTGRES_PASSWORD | fromJson).password }}" }}'
   data:
     # RDS endpoint (non-secret String parameters written by Terraform)
     {{- include "esc.ssm" (dict "root" . "key" "POSTGRES_HOST" "path" (printf "%s/host" $r.ssmPath)) | nindent 4 }}
@@ -27,32 +40,11 @@ spec:
     {{- if .Values.grafana.enabled }}
     {{- include "esc.ssm" (dict "root" . "key" "GRAFANA_TOKEN" "path" "grafana/backstage-token") | nindent 4 }}
     {{- end }}
----
-# The RDS-managed master password, merged into the same Secret. RDS names the Secrets Manager secret `rds!db-<random id>` and the id changes
-# every time the database is built, so it cannot be written down in Git: it is FOUND by name pattern and tag (every database has such a
-# secret; only Backstage's carries the tag, see values `rds`).
-# The secret is JSON {username,password}; the template keeps only the password. Rotated by RDS every 7 days; Reloader restarts Backstage.
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata:
-  name: {{ .Values.backstage.secretName }}-database
-  namespace: {{ .Values.backstage.namespace }}
-  labels: {{- include "esc.labels" . | nindent 4 }}
-  annotations:
-    argocd.argoproj.io/sync-wave: "2"
-spec:
-  refreshInterval: {{ .Values.refreshInterval }}
-  secretStoreRef: { kind: ClusterSecretStore, name: aws-secrets-manager-platform }
-  target:
-    name: {{ .Values.backstage.secretName }}
-    # The first ExternalSecret owns the Secret; this one adds a key to it.
-    creationPolicy: Merge
-    template:
-      engineVersion: v2
-      mergePolicy: Merge
-      data:
-        POSTGRES_PASSWORD: '{{ "{{ range $k, $v := . }}{{ ($v | fromJson).password }}{{ end }}" }}'
   dataFrom:
-    - find:
+    - sourceRef: { storeRef: { kind: ClusterSecretStore, name: aws-secrets-manager-platform } }
+      find:
         name: { regexp: {{ $r.masterSecretNameRegexp | quote }} }
         tags: {{- toYaml $r.masterSecretTags | nindent 10 }}
+      # The secret's own name is random: give what was found a fixed key.
+      rewrite:
+        - regexp: { source: "^.*$", target: POSTGRES_PASSWORD }

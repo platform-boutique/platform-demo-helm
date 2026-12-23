@@ -6,7 +6,7 @@
 #
 # All four backends run as ONE pod each with a volume, on the platform pool, and are multi-tenant (header X-Scope-OrgID, set by the
 # gateway collector, never by an application): the prod stack holds the tenants `prod` and `platform`, the stage stack `stage`.
-# Retention is 7 days in every backend; the buckets expire objects after 14 days as a safety net (infra-terraform).
+# Retention is 3 days in every backend; the buckets expire objects after 5 days as a safety net (infra-terraform).
 # The backends have no login: who may reach them is in platform-network-policies.
 #
 # Services inside the stack namespace (for the collectors and Grafana):
@@ -28,7 +28,7 @@ mimir:
     digest: sha256:f040b3af6573f8f84403888ff121b45f0d981369622a5f93740d157367346fa6
   # Buckets, one per kind of data (OB-8). Set per stack.
   buckets: { blocks: "", ruler: "", alertmanager: "" }
-  retention: 7d
+  retention: 3d
   persistence: { size: 10Gi }
   resources: {}
   nodeSelector: &nodeSelector { platform.demo/pool: platform }
@@ -60,7 +60,7 @@ loki:
       s3:
         region: *region
     limits_config:
-      retention_period: 168h
+      retention_period: 72h
       allow_structured_metadata: true # trace_id, span_id, pod (5.8.1)
     compactor:
       retention_enabled: true
@@ -100,7 +100,7 @@ tempo:
     multitenancyEnabled: true
     reportingEnabled: false
     tag: 3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
-    retention: 168h
+    retention: 72h
     receivers:
       # OTLP; the chart also keeps its jaeger receivers (its templates need them)
       otlp:
@@ -153,7 +153,7 @@ pyroscope:
           region: *region
           endpoint: *endpoint
       limits:
-        retention_period: 168h
+        retention_period: 72h
     podSecurityContext:
       fsGroup: 10001
       runAsUser: 10001

@@ -70,6 +70,9 @@ metadata:
   namespace: {{ $ns }}
   labels:
     {{- include "sk.labels" $ | nindent 4 }}
+  annotations:
+    # After the Kafka cluster (wave 1), which issues the CA: a sync waits for this to be healthy before the next wave.
+    argocd.argoproj.io/sync-wave: "3"
 spec:
   refreshInterval: {{ $v.secrets.refreshInterval }}
   secretStoreRef: { kind: SecretStore, name: {{ $v.secrets.caSecret }} }

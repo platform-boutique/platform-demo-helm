@@ -33,7 +33,7 @@ priorityClasses: []
 #   view     read; no Secrets, no pod logs
 #   logs     + pod logs
 #   operate  + delete pods (a restart; deploys and rolling restarts go through Argo CD)
-#   develop  + exec (Kyverno still refuses it until the pod carries the break-glass annotation, policies/)
+#   develop  + exec (Kyverno refuses it outside dev until the pod carries the break-glass annotation, policies/)
 # Nobody but platform-admin can change anything else: network walls, access rules and quotas change through Git.
 access:
   groups:

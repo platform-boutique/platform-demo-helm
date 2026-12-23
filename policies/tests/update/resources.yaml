@@ -1,0 +1,203 @@
+# Running objects, as the scheduler and the controllers leave them, being updated (a label or annotation, a finalizer): every policy that
+# selects them must let the update through (F-22). Each pod has its node; a new pod that names one is still refused (tests/placement).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dev-running
+  namespace: dev-frontend
+  labels: { app.kubernetes.io/name: frontend, pod-template-hash: 5f7d9c8b6d, backstage.io/kubernetes-id: frontend }
+  annotations: { ambient.istio.io/redirection: enabled }
+spec:
+  nodeName: ip-10-0-1-23.ec2.internal
+  nodeSelector: { platform.demo/pool: nonprod }
+  priorityClassName: nonprod-dev
+  priority: 500
+  serviceAccountName: frontend
+  automountServiceAccountToken: false
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }
+  containers:
+    - name: server
+      image: "mladenovskistefan/frontend@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      readinessProbe: { tcpSocket: { port: 8080 } }
+      livenessProbe: { tcpSocket: { port: 8080 } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: stage-running
+  namespace: stage-frontend
+  labels: { app.kubernetes.io/name: frontend, pod-template-hash: 5f7d9c8b6d, backstage.io/kubernetes-id: frontend }
+  annotations: { ambient.istio.io/redirection: enabled }
+spec:
+  nodeName: ip-10-0-1-23.ec2.internal
+  nodeSelector: { platform.demo/pool: nonprod }
+  priorityClassName: nonprod-stage
+  priority: 1000
+  serviceAccountName: frontend
+  automountServiceAccountToken: false
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }
+  containers:
+    - name: server
+      image: "mladenovskistefan/frontend@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      readinessProbe: { tcpSocket: { port: 8080 } }
+      livenessProbe: { tcpSocket: { port: 8080 } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prod-running
+  namespace: prod-frontend
+  labels: { app.kubernetes.io/name: frontend, pod-template-hash: 5f7d9c8b6d, backstage.io/kubernetes-id: frontend }
+  annotations: { ambient.istio.io/redirection: enabled }
+spec:
+  nodeName: ip-10-0-1-23.ec2.internal
+  nodeSelector: { platform.demo/pool: prod }
+  priorityClassName: prod-high
+  priority: 1000
+  serviceAccountName: frontend
+  automountServiceAccountToken: false
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }
+  containers:
+    - name: server
+      image: "mladenovskistefan/frontend@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      readinessProbe: { tcpSocket: { port: 8080 } }
+      livenessProbe: { tcpSocket: { port: 8080 } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+# The Job controller removes its finalizer from a finished pod; while that was refused, no Job could finish
+apiVersion: v1
+kind: Pod
+metadata:
+  name: job-finished
+  namespace: dev-db-bootstrap
+  labels: { app.kubernetes.io/name: db-bootstrap, batch.kubernetes.io/job-name: db-bootstrap }
+  finalizers: [batch.kubernetes.io/job-tracking]
+  ownerReferences: [{ apiVersion: batch/v1, kind: Job, name: db-bootstrap, uid: 00000000-0000-0000-0000-000000000000, controller: true }]
+spec:
+  nodeName: ip-10-0-1-23.ec2.internal
+  nodeSelector: { platform.demo/pool: nonprod }
+  priorityClassName: nonprod-dev
+  priority: 500
+  serviceAccountName: db-bootstrap
+  automountServiceAccountToken: false
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }
+  containers:
+    - name: bootstrap
+      image: "postgres@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+status: { phase: Succeeded }
+---
+# After break-glass: the pod keeps its debug container, and the annotation must still come off
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debugged
+  namespace: dev-frontend
+  labels: { app.kubernetes.io/name: frontend, pod-template-hash: 5f7d9c8b6d, backstage.io/kubernetes-id: frontend }
+  annotations: { ambient.istio.io/redirection: enabled }
+spec:
+  nodeName: ip-10-0-1-23.ec2.internal
+  nodeSelector: { platform.demo/pool: nonprod }
+  priorityClassName: nonprod-dev
+  priority: 500
+  serviceAccountName: frontend
+  automountServiceAccountToken: false
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }
+  containers:
+    - name: server
+      image: "mladenovskistefan/frontend@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      readinessProbe: { tcpSocket: { port: 8080 } }
+      livenessProbe: { tcpSocket: { port: 8080 } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+  ephemeralContainers: [{ name: debugger, image: "busybox:1.37.0", targetContainerName: server }]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: broker
+  namespace: dev-kafka
+  labels: { app.kubernetes.io/name: kafka, strimzi.io/name: platform-kafka }
+spec:
+  nodeName: ip-10-0-1-23.ec2.internal
+  nodeSelector: { platform.demo/pool: nonprod }
+  priorityClassName: nonprod-dev
+  priority: 500
+  serviceAccountName: platform-kafka
+  automountServiceAccountToken: false
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: platform.demo/pool, operator: Equal, value: nonprod, effect: NoSchedule }
+  containers:
+    - name: kafka
+      image: "quay.io/strimzi/kafka:1.4.0-kafka-4.3.0"
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      readinessProbe: { tcpSocket: { port: 8080 } }
+      livenessProbe: { tcpSocket: { port: 8080 } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: argocd-server
+  namespace: argocd
+  labels: { app.kubernetes.io/name: argocd-server }
+spec:
+  nodeName: ip-10-0-1-23.ec2.internal
+  nodeSelector: { platform.demo/pool: platform }
+  priorityClassName: platform-high
+  priority: 1000
+  serviceAccountName: argocd-server
+  automountServiceAccountToken: false
+  tolerations:
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
+    - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
+  containers:
+    - name: server
+      image: "quay.io/argoproj/argocd:v3.5.4"
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+      readinessProbe: { tcpSocket: { port: 8080 } }
+      livenessProbe: { tcpSocket: { port: 8080 } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+# The Deployment controller writes its revision annotation: the rules Kyverno generates for controllers must pass it too
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: rolled-out, namespace: dev-frontend, annotations: { deployment.kubernetes.io/revision: "2" } }
+spec:
+  selector: { matchLabels: { app.kubernetes.io/name: frontend } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: frontend } }
+    spec:
+      serviceAccountName: frontend
+      automountServiceAccountToken: false
+      containers:
+        - name: server
+          image: "mladenovskistefan/frontend@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+          readinessProbe: { tcpSocket: { port: 8080 } }
+          livenessProbe: { tcpSocket: { port: 8080 } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }

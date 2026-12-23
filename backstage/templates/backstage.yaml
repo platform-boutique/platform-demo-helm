@@ -51,8 +51,8 @@ spec:
         - name: backstage
           image: {{ include "backstage.image" .Values.images.backstage }}
           imagePullPolicy: {{ .Values.images.pullPolicy }}
+          # Replaces the image's CMD; its entrypoint is already node.
           args:
-            - node
             - packages/backend
             {{- range .Values.config.files }}
             - --config

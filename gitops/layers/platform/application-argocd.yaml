@@ -27,3 +27,7 @@ spec:
   syncPolicy:
     automated: { prune: true, selfHeal: true }
     syncOptions: [ServerSideApply=true]      # the namespace and its labels come from cluster-bootstrap
+    retry:
+      limit: -1
+      refresh: true
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

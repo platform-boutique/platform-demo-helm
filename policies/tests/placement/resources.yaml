@@ -41,13 +41,15 @@ spec:
     - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 300 }
   containers: [{ name: c, image: i }]
 ---
-# already placed (a second pass of the mutation, or a chart that states it): nothing is added twice
+# already placed (a second pass of the mutation, or a chart that states it): nothing is added twice, and the priority the API server
+# computed from the named class stays
 apiVersion: v1
 kind: Pod
 metadata: { name: prod-already-placed, namespace: prod-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   nodeSelector: { platform.demo/pool: prod }
   priorityClassName: prod-high
+  priority: 1000
   tolerations: [{ key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule }]
   containers: [{ name: c, image: i }]
 ---
@@ -66,6 +68,16 @@ kind: Pod
 metadata: { name: dev-wrong-pool, namespace: dev-frontend, labels: { app.kubernetes.io/name: frontend } }
 spec:
   nodeSelector: { platform.demo/pool: prod }
+  containers: [{ name: c, image: i }]
+---
+# what the API server hands the webhook when a pod names no class: priority 0 already filled in. It has to go with the new class, or
+# the pod is refused ("the integer value of priority (0) must not be provided in pod spec")
+apiVersion: v1
+kind: Pod
+metadata: { name: dev-default-priority, namespace: dev-frontend, labels: { app.kubernetes.io/name: frontend } }
+spec:
+  priority: 0
+  preemptionPolicy: PreemptLowerPriority
   containers: [{ name: c, image: i }]
 ---
 # --- validation: good pods (placed the way the mutation leaves them) ---

@@ -20,7 +20,10 @@
 # only. The chart must not create it, so no account id is in Git.
 #
 # The chart creates its webhook certificate with genCA, i.e. a new one at every render: Argo CD must not compare the Secret and the
-# webhook configurations' caBundle, or it shows OutOfSync forever.
+# webhook configurations' caBundle, or it shows OutOfSync forever. No RespectIgnoreDifferences on purpose: a sync must write all three from
+# the SAME render. With it, a sync keeps the certificate of the objects that exist and gives a missing one that of a newer render, so the
+# serving certificate and the CA the API server trusts no longer match and the webhooks fail TLS. The controller reloads a new certificate
+# by itself.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -81,7 +84,8 @@ spec:
       jqPathExpressions: ['.webhooks[].clientConfig.caBundle']
   syncPolicy:
     automated: { prune: true, selfHeal: true }
-    syncOptions: [ServerSideApply=true, RespectIgnoreDifferences=true]
+    syncOptions: [ServerSideApply=true]
     retry:
-      limit: 6
+      limit: -1
+      refresh: true
       backoff: { duration: 10s, factor: 2, maxDuration: 3m }
