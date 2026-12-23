@@ -54,5 +54,6 @@ spec:
       labels:
         pod-security.kubernetes.io/enforce: restricted
     retry:
-      limit: 6
+      limit: -1
+      refresh: true
       backoff: { duration: 10s, factor: 2, maxDuration: 3m }

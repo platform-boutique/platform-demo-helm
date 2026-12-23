@@ -45,6 +45,32 @@ configs:
     # through Dex. Break-glass if Dex is unreachable: `argocd --core ...` with cluster-admin IAM (talks to the cluster directly), or
     # re-enable admin by editing this ConfigMap with kubectl.
     admin.enabled: "false"
+    # Argo CD has no health for Applications, so a sync wave of Applications never waited (F-07). An Application counts as Healthy only
+    # after a finished sync AND a health computed after it: resources that do not exist yet are not counted as unhealthy, so the health
+    # alone is Healthy before the first sync. Keep the text identical to Terraform's modules/argocd-bootstrap (it runs the first sync).
+    resource.customizations.health.argoproj.io_Application: |
+      local hs = { status = "Progressing", message = "Waiting for the first sync" }
+      local s = obj.status
+      if s == nil or s.operationState == nil then return hs end
+      local op = s.operationState
+      if op.phase == "Failed" or op.phase == "Error" then
+        hs.status = "Degraded"
+        hs.message = op.message or op.phase
+        return hs
+      end
+      if op.phase ~= "Succeeded" then
+        hs.message = op.message or "Syncing"
+        return hs
+      end
+      if s.health == nil or s.reconciledAt == nil or op.finishedAt == nil or s.reconciledAt < op.finishedAt then
+        hs.message = "Waiting for the health after the sync"
+        return hs
+      end
+      if s.health.status == "Healthy" or s.health.status == "Degraded" then
+        hs.status = s.health.status
+      end
+      hs.message = s.health.message or ""
+      return hs
   rbac:
     # The access roles of INFRA-PLAN 5.3.1, one per GitHub team (the same groups get the Kubernetes rights: cluster-bootstrap `access`).
     # Signed in but in none of the four teams = nothing. Only `allow` rules, checked group by group: a person in several teams gets the
