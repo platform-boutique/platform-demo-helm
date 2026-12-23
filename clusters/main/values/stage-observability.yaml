@@ -1,6 +1,9 @@
 # The stage observability stack (chart observability, namespace stage-monitoring). Tenants: stage.
 # Bucket names: the rule of infra-terraform modules/observability-buckets (platform-demo-obs-<stack>-<backend>-7211f98b, a fixed suffix).
 # Volume sizes and requests are a first proposal (OB-12), to be tuned after the load test.
+alloy:
+  tenant: stage
+
 mimir:
   buckets:
     blocks: platform-demo-obs-stage-mimir-blocks-7211f98b

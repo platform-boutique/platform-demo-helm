@@ -1,0 +1,116 @@
+{{- /*
+The gateway collector (Grafana Alloy), one per stack: services, browsers and the node collector send here, it writes to the backends with
+the tenant header. One replica without a volume: what it has not sent yet is lost when it dies.
+*/ -}}
+{{- $a := .Values.alloy }}
+{{- $labels := dict "app.kubernetes.io/name" "alloy" "app.kubernetes.io/instance" .Release.Name }}
+{{- $config := .Files.Get "files/gateway.alloy" }}
+{{- $platform := ternary (.Files.Get "files/platform.alloy") "" $a.platformTenant }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+data:
+  gateway.alloy: |
+    {{- $config | nindent 4 }}
+  {{- if $platform }}
+  platform.alloy: |
+    {{- $platform | nindent 4 }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alloy
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alloy
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- toYaml $labels | nindent 4 }}
+  ports:
+    - { name: otlp-grpc, port: 4317, targetPort: 4317, appProtocol: grpc }
+    - { name: profiles, port: 4040, targetPort: 4040, appProtocol: http }
+    - { name: faro, port: 12347, targetPort: 12347, appProtocol: http }
+    - { name: logs, port: 3100, targetPort: 3100, appProtocol: http }
+    - { name: metrics, port: 9009, targetPort: 9009, appProtocol: http }
+    {{- if $platform }}
+    - { name: platform-logs, port: 3101, targetPort: 3101, appProtocol: http }
+    - { name: platform-metric, port: 9010, targetPort: 9010, appProtocol: http }
+    {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alloy
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- toYaml $labels | nindent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s%s" $config $platform | sha256sum }}
+    spec:
+      serviceAccountName: alloy
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        {{- toYaml .Values.mimir.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.mimir.tolerations | nindent 8 }}
+      priorityClassName: {{ .Values.mimir.priorityClassName }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 473
+        runAsGroup: 473
+        fsGroup: 473
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: alloy
+          image: {{ printf "%s:%s@%s" $a.image.repository $a.image.tag $a.image.digest | quote }}
+          args:
+            - run
+            - --storage.path=/var/lib/alloy/data
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --disable-reporting
+            - /etc/alloy
+          env:
+            - { name: TENANT, value: {{ required "alloy.tenant is required" $a.tenant | quote }} }
+          ports:
+            - { name: http, containerPort: 12345 }
+          readinessProbe:
+            httpGet: { path: /-/ready, port: http }
+          livenessProbe:
+            httpGet: { path: /-/ready, port: http }
+            initialDelaySeconds: 30
+            failureThreshold: 6
+          resources:
+            {{- toYaml $a.resources | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/alloy, readOnly: true }
+            - { name: data, mountPath: /var/lib/alloy }
+      volumes:
+        - name: config
+          configMap: { name: alloy }
+        - name: data
+          emptyDir: {}

@@ -21,6 +21,16 @@ s3:
   endpoint: &endpoint s3.us-east-1.amazonaws.com
 
 
+# The gateway collector (templates/alloy.yaml, files/*.alloy). Services send to alloy.<stack namespace>:4317 (OTLP) and :4040 (profiles),
+# the prod and stage gateways route /collect of the shop to :12347, the node collector uses the other ports.
+alloy:
+  image: { repository: grafana/alloy, tag: v1.23.0, digest: "sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74" }
+  tenant: ""              # the environment; set per stack
+  platformTenant: false   # also take the platform's own logs and metrics (tenant platform)
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
 mimir:
   image:
     repository: grafana/mimir
@@ -97,6 +107,10 @@ loki:
 tempo:
   fullnameOverride: tempo
   tempo:
+    # Search asks S3 for everything older than this (default 15m: after a rebuild the last minutes before it would not be found). More than
+    # query_end_cutoff (30s) is required.
+    queryFrontend:
+      search: { query_backend_after: 1m }
     multitenancyEnabled: true
     reportingEnabled: false
     tag: 3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
