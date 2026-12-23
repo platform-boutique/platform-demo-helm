@@ -148,6 +148,9 @@ verifyImages:
 # Who may change network policy and traffic-exposing objects (CiliumNetworkPolicy, NetworkPolicy, Gateway, HTTPRoute) in
 # policed namespaces: Argo CD, Kyverno's own generator, the cluster's housekeeping controllers and cluster admins.
 protectedChanges:
+  # Namespaces protected besides those of the environments (Kafka included), of the platform profile and of the gateways.
+  #   strimzi-system  the Kafka operator; its network policy comes from chart platform-network-policies (Argo CD)
+  namespaces: [strimzi-system]
   # Cluster admins on EKS arrive through access entries, which carry no Kubernetes group: they are recognised by their IAM identity
   # (regular expressions over the user name EKS gives them: arn:aws:sts::<account>:assumed-role/<role>/<session> or arn:aws:iam::<account>:user/<name>).
   # Keep in step with admin_role_names / admin_user_names in infra stacks/platform/platform.auto.tfvars.

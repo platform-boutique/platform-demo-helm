@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guardrails that `kyverno test` cannot check: exec / attach / debug, and who may use them.
+"""Guardrails that `kyverno test` cannot check: exec / attach / debug (and who may use them), and who may change network policy.
 
   policies/tests/admission/test.py     run from the repository root; needs helm, kyverno and PyYAML
 
@@ -145,11 +145,29 @@ def test_shell_roles(namespaces):
         problems.append(f"cluster-admin is bound to {sorted(admins)}")
 
 
+def test_network_policy_writers():
+    policy = next(d for d in render("policies", "guardrails.yaml") if d["metadata"]["name"] == "pd-protect-network-policy")
+    objects = [{"apiVersion": api, "kind": kind, "metadata": {"name": "open-up", "namespace": namespace}, "spec": spec}
+               for namespace in ("dev-kafka", "stage-kafka", "prod-kafka", "strimzi-system")
+               for api, kind, spec in (("networking.k8s.io/v1", "NetworkPolicy", {"podSelector": {}}),
+                                       ("cilium.io/v2", "CiliumNetworkPolicy", {"endpointSelector": {}}))]
+    for user, groups, want in (
+            ("mallory", ["system:authenticated"], "fail"),
+            ("system:serviceaccount:strimzi-system:default", ["system:serviceaccounts"], "fail"),
+            ("system:serviceaccount:argocd:argocd-application-controller", ["system:serviceaccounts"], "pass"),
+            ("system:serviceaccount:strimzi-system:strimzi-cluster-operator", ["system:serviceaccounts"], "pass"),
+            ("arn:aws:sts::123456789012:assumed-role/platform-demo-github-apply/session", ["system:authenticated"], "pass")):
+        got = apply(policy, objects, user={"username": user, "groups": groups})
+        for o in objects:
+            expect(f"{o['kind']} by {user}", got, o, want)
+
+
 def main():
     with open(CLUSTER_VALUES[0]) as f:
         namespaces = yaml.safe_load(f)["namespaces"]
     test_shell(namespaces)
     test_shell_roles(namespaces)
+    test_network_policy_writers()
     for p in problems:
         print(f"FAIL {p}")
     print(f"admission: {checked} cases checked, {len(problems)} failed")

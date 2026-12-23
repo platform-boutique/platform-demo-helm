@@ -74,7 +74,7 @@
   resources: ["telemetries", "wasmplugins"]`
   "nsSelector" (printf `namespaceSelector:
   matchExpressions:
-    - { key: kubernetes.io/metadata.name, operator: In, values: %s }` (toJson (concat $policed .Values.gatewayNamespaces)))
+    - { key: kubernetes.io/metadata.name, operator: In, values: %s }` (toJson (concat $policed .Values.gatewayNamespaces .Values.protectedChanges.namespaces)))
   "variables" (printf `- name: users
   expression: '%s'
 - name: patterns
