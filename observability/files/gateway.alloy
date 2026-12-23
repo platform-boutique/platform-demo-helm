@@ -1,0 +1,141 @@
+// The gateway collector of one stack: the only way into its backends (INFRA-PLAN OB-5). It sets the tenant (TENANT, the environment);
+// an application cannot. Checked with `alloy validate` (Alloy v1.23.0); run on a laptop against the four backends on 2026-12-23.
+
+// --- Traces and metrics of the services (OTLP) --------------------------------------------------------------------------------------
+otelcol.receiver.otlp "services" {
+	grpc {
+		endpoint = "0.0.0.0:4317"
+	}
+
+	output {
+		traces  = [otelcol.processor.batch.traces.input]
+		metrics = [otelcol.processor.transform.job.input]
+	}
+}
+
+otelcol.processor.batch "traces" {
+	output {
+		traces = [otelcol.exporter.otlp.tempo.input]
+	}
+}
+
+otelcol.exporter.otlp "tempo" {
+	client {
+		endpoint = "tempo:4317"
+		headers  = {"X-Scope-OrgID" = sys.env("TENANT")}
+
+		tls {
+			insecure = true
+		}
+	}
+}
+
+// Without this the metrics' job label is "everly/<service>" (service.namespace/service.name) and every dashboard, which asks for
+// job="<service>", is empty.
+otelcol.processor.transform "job" {
+	error_mode = "ignore"
+
+	metric_statements {
+		context    = "resource"
+		statements = [`delete_key(attributes, "service.namespace")`]
+	}
+
+	output {
+		metrics = [otelcol.processor.batch.metrics.input]
+	}
+}
+
+otelcol.processor.batch "metrics" {
+	output {
+		metrics = [otelcol.exporter.prometheus.mimir.input]
+	}
+}
+
+otelcol.exporter.prometheus "mimir" {
+	forward_to = [prometheus.remote_write.env.receiver]
+}
+
+prometheus.remote_write "env" {
+	endpoint {
+		url     = "http://mimir:8080/api/v1/push"
+		headers = {"X-Scope-OrgID" = sys.env("TENANT")}
+	}
+}
+
+// --- Profiles of the services ------------------------------------------------------------------------------------------------------
+pyroscope.receive_http "services" {
+	http {
+		listen_address = "0.0.0.0"
+		listen_port    = 4040
+	}
+	forward_to = [pyroscope.write.env.receiver]
+}
+
+pyroscope.write "env" {
+	endpoint {
+		url     = "http://pyroscope:4040"
+		headers = {"X-Scope-OrgID" = sys.env("TENANT")}
+	}
+}
+
+// --- Browsers (Grafana Faro), through /collect on the shop's hostname (OB-6): anybody can post here, hence the limits -----------------
+faro.receiver "browser" {
+	server {
+		listen_address           = "0.0.0.0"
+		listen_port              = 12347
+		max_allowed_payload_size = "1MiB"
+
+		rate_limiting {
+			rate       = 50
+			burst_size = 100
+		}
+	}
+
+	// never fetch source maps from the URLs a browser names
+	sourcemaps {
+		download = false
+	}
+
+	output {
+		logs   = [loki.process.faro.receiver]
+		traces = [otelcol.processor.batch.traces.input]
+	}
+}
+
+// Faro lines are logfmt without labels.
+loki.process "faro" {
+	stage.logfmt {
+		mapping = {app_name = "", kind = ""}
+	}
+
+	stage.labels {
+		values = {service_name = "app_name", kind = ""}
+	}
+	forward_to = [loki.write.env.receiver]
+}
+
+// --- From the node collector: container logs and metrics of this environment ---------------------------------------------------------
+loki.source.api "env" {
+	http {
+		listen_address = "0.0.0.0"
+		listen_port    = 3100
+	}
+	// keep the container's time of each line, not the time it arrives here
+	use_incoming_timestamp = true
+	forward_to             = [loki.write.env.receiver]
+}
+
+prometheus.receive_http "env" {
+	http {
+		listen_address = "0.0.0.0"
+		listen_port    = 9009
+	}
+	forward_to = [prometheus.remote_write.env.receiver]
+}
+
+loki.write "env" {
+	endpoint {
+		url       = "http://loki:3100/loki/api/v1/push"
+		tenant_id = sys.env("TENANT")
+	}
+}

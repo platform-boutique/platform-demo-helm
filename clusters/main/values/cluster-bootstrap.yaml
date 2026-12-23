@@ -16,6 +16,9 @@ namespaces:
   # adopted here. Platform namespaces: platform pool, class platform-low
   - { name: stage-monitoring, podSecurity: restricted, profile: platform, tenant: platform }
   - { name: prod-monitoring, podSecurity: restricted, profile: platform, tenant: platform }
+  - { name: monitoring, podSecurity: restricted, profile: platform, tenant: platform }   # Grafana; created by Terraform like the two above
+  # The collector that runs on the nodes of every pool: no tenant, or Kyverno would pin its pods to one pool (chart node-collector)
+  - { name: node-collector, podSecurity: restricted, profile: platform }
   # security layer
   - { name: kyverno, tenant: platform }              # admission controller with hostNetwork
   - { name: reloader, podSecurity: baseline, tenant: platform }

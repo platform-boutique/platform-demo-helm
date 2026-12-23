@@ -34,5 +34,5 @@ spec:
     automated: { prune: true, selfHeal: true }
     syncOptions: [ServerSideApply=true]
     # Never give up: the waves wait for Healthy, so a slow start would otherwise end the sync for good. refresh: a retry takes the newest
-    # commit, so a fix in Git is picked up.
+    # commit, so a fix in Git is picked up (not one to an Application's own path, version or values while its sync keeps failing).
     retry: { limit: -1, refresh: true, backoff: { duration: 10s, factor: 2, maxDuration: 3m } }

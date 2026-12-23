@@ -1,3 +1,10 @@
 image:
   tag: "sha-51673d3"
   digest: sha256:7b28eacfaa4f06ddf64a2087caa46d3fe9b4dd04658d249fcff188338391d4d9   # v1.0.7
+
+# The cart store is ElastiCache Serverless (INFRA-PLAN 5.7): host, port, TLS, user and password in one string, built by
+# chart external-secrets-config from what Terraform writes.
+env:
+  REDIS_ADDR: null            # the chart's address of the in-cluster Redis
+secretEnv:
+  - { name: REDIS_ADDR, secretName: cache-credentials, key: REDIS_ADDR }

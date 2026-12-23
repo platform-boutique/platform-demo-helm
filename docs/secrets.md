@@ -9,7 +9,7 @@ flowchart LR
   RDS[("RDS platform-demo-backstage")] -->|"managed master password<br/>rotated every 7 days"| SM[("Secrets Manager")]
   SSM --> ESO["External Secrets Operator<br/>(IRSA role, read only)"]
   SM --> ESO
-  ESO --> K["Kubernetes Secrets<br/>backstage-secrets, dex-secrets,<br/>argocd-oidc, dockerhub-read,<br/>product-catalog-db-credentials (stage, prod),<br/>cache-credentials (dev)"]
+  ESO --> K["Kubernetes Secrets<br/>backstage-secrets, dex-secrets,<br/>argocd-oidc, grafana-oidc, dockerhub-read,<br/>cache-credentials (dev, stage, prod),<br/>ses-allowed-recipients (prod)"]
   K --> W["Backstage, Dex, Argo CD, Kyverno"]
   R["Reloader"] -.->|"restart on change"| W
 ```
@@ -42,10 +42,6 @@ An environment's database master secret has a random name and is found by name p
 platform-demo-<env>`), like Backstage's: the roles allow `ListSecrets` and `GetSecretValue`, not `BatchGetSecretValue`, which a search
 by tag alone would need. The cache secret has the fixed name `platform-demo/<env>/valkey`.
 
-Until INFRA-PLAN P6 only dev has a database and a cache: there are no `/platform-demo/{stage,prod}/{rds,valkey}/*` parameters and no such
-secrets, and the stage and prod roles have no Secrets Manager statements. Their Secrets Manager stores exist but nothing reads them; add
-no ExternalSecret for stage or prod data services before then.
-
 ## Every SSM parameter
 
 All paths are in `us-east-1`. **Typed** parameters are created once by a person (type `SecureString`); **Terraform** parameters are
@@ -58,15 +54,8 @@ written by `infra/terraform` and must not be edited by hand.
 | `/platform-demo/sso/argocd-client-secret` | `sso/dex-secrets` `ARGOCD_CLIENT_SECRET` and `argocd/argocd-oidc` `clientSecret` | Dex and Argo CD (same value) | typed | `openssl rand -base64 32` |
 | `/platform-demo/sso/backstage-client-secret` | `sso/dex-secrets` `BACKSTAGE_CLIENT_SECRET` and `backstage/backstage-secrets` `BACKSTAGE_OIDC_CLIENT_SECRET` | Dex and Backstage (same value) | typed | `openssl rand -base64 32` |
 | `/platform-demo/backstage/auth-session-secret` | `backstage/backstage-secrets` `AUTH_SESSION_SECRET` | Backstage (OAuth handshake session) | typed | `openssl rand -base64 32` |
-| `/platform-demo/prod/product-catalog-db/postgres-password` | `prod-product-catalog-service/product-catalog-db-credentials` `POSTGRES_PASSWORD` (`POSTGRES_DB` and `POSTGRES_USER` are plain values in the same Secret) | the **prod** shop database and product-catalog-service | typed | `openssl rand -hex 32` |
-| `/platform-demo/stage/product-catalog-db/postgres-password` | `stage-product-catalog-service/product-catalog-db-credentials` `POSTGRES_PASSWORD` | the **stage** shop database and product-catalog-service | typed | `openssl rand -hex 32` (a different value than prod) |
-| `/platform-demo/dev/{product-catalog-db,review-db,user-db,order-db,inventory-db,email-db,payment-db}/postgres-password` (7 SecureStrings) | `dev-<service>/database-credentials` `DATABASE_URL` and `dev-db-bootstrap/db-bootstrap` | the role of that database in dev's RDS and the service that connects with it (chart `db-bootstrap`) | typed | `openssl rand -hex 32` (a different value each) |
-| `/platform-demo/dev/valkey/{host,port,username}` and the Secrets Manager secret `platform-demo/dev/valkey` | `dev-cart-service/cache-credentials` `REDIS_ADDR` | cart-service (chart `external-secrets-config`, `cache`) | Terraform | (String parameters; the password is generated) |
-| `/platform-demo/{prod,stage,dev}/inventory-db/postgres-password` | `<env>-inventory-service/inventory-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the inventory-db StatefulSet and inventory-service of each environment | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
-| `/platform-demo/{prod,stage,dev}/order-db/postgres-password` | `<env>-order-service/order-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the order-db StatefulSet and order-service of each environment | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
-| `/platform-demo/{prod,stage,dev}/review-db/postgres-password` | `<env>-review-service/review-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the review-db StatefulSet and review-service of each environment | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
-| `/platform-demo/{prod,stage,dev}/user-db/postgres-password` | `<env>-user-service/user-db-credentials` `POSTGRES_PASSWORD` (db name and user are plain values in the same Secret) | the user-db StatefulSet and user-service of each environment | typed, **before** `shopDatabases.enabled` is switched on | `openssl rand -hex 32`, a different value per environment |
-| `/platform-demo/{prod,stage,dev}/{email-db,payment-db}/postgres-password` | `<env>-db-bootstrap/db-bootstrap`, key `email-db` / `payment-db` | chart `db-bootstrap` (sets it as the database role's password) | typed | `openssl rand -hex 32`, a different value per environment |
+| `/platform-demo/{dev,stage,prod}/{product-catalog-db,review-db,user-db,order-db,inventory-db,email-db,payment-db}/postgres-password` (21 SecureStrings) | `<env>-<service>/database-credentials` `DATABASE_URL` and `<env>-db-bootstrap/db-bootstrap` | the role of that database in the environment's RDS and the service that connects with it (chart `db-bootstrap`) | typed | `openssl rand -hex 32` (a different value per database and environment) |
+| `/platform-demo/{dev,stage,prod}/valkey/{host,port,username}` and the Secrets Manager secret `platform-demo/<env>/valkey` | `<env>-cart-service/cache-credentials` `REDIS_ADDR` | cart-service (chart `external-secrets-config`, `cache`) | Terraform | (String parameters; the password is generated) |
 | `/platform-demo/{prod,stage,dev}/kafka/{checkout-service,order-service,email-service}/password` (9 SecureStrings) | `<env>-kafka/<service>-kafka-password` `password` (the SCRAM password of the KafkaUser) and `<env>-<service>/kafka-credentials` `KAFKA_SASL_PASSWORD` (same value, read twice) | the Kafka of that environment (chart `strimzi-kafka`) and the service | typed | `openssl rand -hex 32` (a different value per service and environment; no commas, the services take it as it is) |
 | `/platform-demo/github/token` | `backstage/backstage-secrets` `GITHUB_TOKEN` | Backstage (catalog discovery, users and teams) | typed | a GitHub token with the permissions in [The GitHub token](#the-github-token) |
 | `/platform-demo/dockerhub/username` | `kyverno/dockerhub-read` (username) | Kyverno image-signature verification | typed | the Docker Hub user name |
@@ -76,21 +65,16 @@ written by `infra/terraform` and must not be edited by hand.
 | `/platform-demo/rds/backstage/username` | `backstage-secrets` `POSTGRES_USER` | Backstage | Terraform | (String) `backstage` |
 | `/platform-demo/rds/backstage/database` | not read by a chart (Backstage creates one database per plugin) | documentation | Terraform | (String) `backstage` |
 | Secrets Manager: the RDS-managed secret of `platform-demo-backstage` (JSON `username`, `password`) | `backstage-secrets` `POSTGRES_PASSWORD` (property `password`) | Backstage | RDS (managed, rotated every 7 days) | none; found by name (`rds!db-*`) and tag (`platform.demo/db: platform-demo-backstage`) by the ExternalSecret, so the random id never reaches Git (needs `secretsmanager:ListSecrets` for the operator role) |
-| `/platform-demo/sso/grafana-client-secret`, `/platform-demo/grafana/backstage-token` | only when `grafana.enabled` | Dex client `grafana`, Backstage Grafana card | typed, **only if Grafana is deployed** | `openssl rand -base64 32`; a Grafana service-account token |
+| `/platform-demo/sso/grafana-client-secret` | `sso/dex-secrets` `GRAFANA_CLIENT_SECRET`, `monitoring/grafana-oidc` `clientSecret` | Dex client `grafana`, Grafana | typed, **before the Deploy**: without it Dex gets no Secret and nobody can sign in anywhere | `openssl rand -base64 32` |
+| `/platform-demo/prod/email-service/ses-allowed-recipients` | `prod-email-service/ses-allowed-recipients` | email-service in prod: the only addresses SES may send to | typed | comma separated addresses; each verified in SES while the account is in the sandbox |
 
 Chart `db-bootstrap` reads the seven `<name>-db/postgres-password` parameters of its environment (product-catalog, review, user, order,
 inventory, email, payment), plus `/platform-demo/<env>/rds/{host,port}` and the database's master secret (both Terraform's), and creates the
 databases and users in the environment's RDS ([db-bootstrap](../db-bootstrap/README.md)). After changing one of those passwords, sync
-`<env>-db-bootstrap` so the database gets it. Only dev has the add-on until INFRA-PLAN P6.
+`<env>-db-bootstrap` so the database gets it.
 
-The four rows `<name>-db/postgres-password` (12 SecureStrings: 4 databases x prod, stage, dev) are read by `external-secrets-config/templates/shop-databases.yaml`, which is OFF (`shopDatabases.enabled: false`) until they all exist; switching it on earlier would leave 12 unhealthy ExternalSecrets.
-
-Stage and prod, which have no RDS yet, still read their in-cluster database password through the list `shop.environments` in
-`external-secrets-config/values.yaml` (every path starts with the environment name, so a leaked or rotated dev password says nothing
-about prod). Both parameters
-must exist before the first sync of the security layer finishes, like the others: an ExternalSecret is Healthy only once its Secret exists.
-The Secret has the same name in every environment, so the charts need no per-environment setting. A new shop environment adds one
-entry to that list and one more SecureString (see [Environments](environments.md)).
+`external-secrets-config` still has the templates for the password of an in-cluster database (`shop.enabled`, `shopDatabases.enabled`). Both
+are off: the databases of every environment are RDS.
 
 The Kafka cluster CA is not in Parameter Store: Strimzi creates it, and External Secrets copies its public certificate (`ca.crt` of
 `<env>-kafka/shop-cluster-ca-cert`) into `<env>-<service>/kafka-ca` through a `SecretStore` of the Kubernetes provider. The ServiceAccount

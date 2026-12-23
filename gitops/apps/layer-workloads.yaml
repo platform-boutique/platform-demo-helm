@@ -1,4 +1,4 @@
-# Layer "workloads": the shop (envs/<env>/workloads.yaml). Only DEV is applied for now, see `directory.include` below. Same wave as platform on
+# Layer "workloads": the shop (envs/<env>/workloads.yaml). Same wave as platform on
 # purpose: it needs the security layer, not Dex or Backstage.
 # Sync wave 20 of platform-root: Argo CD syncs the layer, then waits until every Application in it is Healthy before it starts the
 # next wave. Deleting this file (or the layer's directory contents) removes the layer and, through the finalizer, everything in it.
@@ -20,9 +20,8 @@ spec:
     repoURL: https://github.com/platform-boutique/platform-demo-helm.git
     targetRevision: main
     path: gitops/layers/workloads
-    # DEV ONLY: stage and prod have no database, cache or secrets wired yet (INFRA-PLAN P6). Their ApplicationSets and lists stay in
-    # Git and in CI; widen this pattern (or remove `directory`) to turn them on.
-    directory: { include: "applicationset-dev.yaml" }
+    # One ApplicationSet per environment. To switch an environment off, leave its file out here (`include` takes a glob).
+    directory: { include: "applicationset-*.yaml" }
   destination: { name: in-cluster, namespace: argocd }
   syncPolicy:
     automated: { prune: true, selfHeal: true }

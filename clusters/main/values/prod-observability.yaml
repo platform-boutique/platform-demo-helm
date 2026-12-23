@@ -1,6 +1,10 @@
 # The prod observability stack (chart observability, namespace prod-monitoring). Tenants: prod (the shop) and platform (the platform components, OB-3).
 # Bucket names: the rule of infra-terraform modules/observability-buckets (platform-demo-obs-<stack>-<backend>-7211f98b, a fixed suffix).
 # Volume sizes and requests are a first proposal (OB-12), to be tuned after the load test.
+alloy:
+  tenant: prod
+  platformTenant: true
+
 mimir:
   buckets:
     blocks: platform-demo-obs-prod-mimir-blocks-7211f98b

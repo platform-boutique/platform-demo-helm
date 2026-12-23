@@ -12,6 +12,12 @@ spec:
     - { name: {{ $gw }}, namespace: {{ (get $.Values.gateways $gw).namespace }}, sectionName: http }
   hostnames: [{{ printf "%s.%s" $r.host $.Values.domain | quote }}]
   rules:
+    {{- with $r.collectNamespace }}
+    - matches:
+        - path: { type: Exact, value: /collect }
+      backendRefs:
+        - { name: alloy, namespace: {{ . }}, port: 12347 }
+    {{- end }}
     - {{- with $.Values.forwardedProto }}
       filters:
         - type: RequestHeaderModifier
@@ -24,5 +30,19 @@ spec:
       {{- end }}
       backendRefs:
         - { name: {{ $r.service }}, port: {{ $r.port }} }
+{{- with $r.collectNamespace }}
+---
+# Lets the route above send to a Service of another namespace.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: faro-{{ $name }}
+  namespace: {{ . }}
+spec:
+  from:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: {{ $r.namespace }} }
+  to:
+    - { group: "", kind: Service, name: alloy }
+{{- end }}
 {{- end }}
 {{- end }}

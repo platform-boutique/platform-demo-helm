@@ -9,9 +9,9 @@ the Gateway, External Secrets, ...) exists once, in namespaces without a prefix,
 | Namespaces (tenant) | `prod-<app>`, `prod-kafka`, `prod-waypoint` (`prod`) | `stage-...` (`stage`) | `dev-...` (`dev`) |
 | Argo CD Applications | `prod-<app>` | `stage-<app>` | `dev-<app>` |
 | Host | `shop.platform-demo.click` | `stage.shop.platform-demo.click` | `dev.shop.platform-demo.click` |
-| Deployed | not yet (INFRA-PLAN P6) | not yet (P6) | yes |
+| Deployed | yes | yes | yes |
 | Database passwords (SSM) | `/platform-demo/prod/<name>-db/postgres-password` | `/platform-demo/stage/...` | `/platform-demo/dev/...` |
-| Size | one replica per service, no HPA/PDB (`envs/prod/common.yaml`, written out explicitly) | one replica (`envs/stage/common.yaml`) | one replica (`envs/dev/common.yaml`) |
+| Size | three replicas per service, one per zone, one pod down at a time (`envs/prod/common.yaml`) | one replica (`envs/stage/common.yaml`) | one replica (`envs/dev/common.yaml`) |
 
 ```
 envs/common.yaml              only what is identical in every environment (network policy type, AWS API names)
@@ -41,8 +41,6 @@ One file per app per environment, `<app>` = the chart directory at the repositor
 the tag only shows up as the `app.kubernetes.io/version` label. `render-envs.py` fails when a service's `tag` is missing or its digest is
 not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
 
-`product-catalog-db` and `cart-redis` pin their (unsigned / upstream) image in the chart and have no image entry in the env files.
-
 ## Isolation
 
 - **Network:** static walls in Cilium (INFRA-PLAN 5.4.1). Kyverno generates a default-deny `CiliumNetworkPolicy` into every service
@@ -56,11 +54,12 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
   The same file sets timeouts and retries per gRPC method. A new call between services needs the caller added there.
 - **Addresses:** short service names do not resolve across namespaces. With `global.namespacePerApp` (`envs/common.yaml`) the charts build
   `<service>.<env>-<service>.svc.cluster.local:<port>` (`platform-common.address`; use it for every new dependency).
-- **Data services (dev):** PostgreSQL is RDS: chart `db-bootstrap` creates the databases and puts `database-credentials` (`DATABASE_URL`,
-  TLS with full verification) and the CA bundle `database-ca` in each service's namespace. The cart's cache is ElastiCache Serverless
-  (`cache-credentials`, chart `external-secrets-config`). Kafka is the add-on `dev-kafka` (`kafka-credentials`, `kafka-ca`). The charts'
-  defaults still describe the in-cluster stores; `envs/dev/values/` overrides them. SES is off (only prod sends mail), and dev sends no
-  telemetry (`OTEL_SDK_DISABLED`, `envs/dev/common.yaml`).
+- **Data services:** every environment has its own. PostgreSQL is RDS: chart `db-bootstrap` creates the databases and puts
+  `database-credentials` (`DATABASE_URL`, TLS with full verification) and the CA bundle `database-ca` in each service's namespace. The cart's
+  cache is ElastiCache Serverless (`cache-credentials`, chart `external-secrets-config`). Kafka is the add-on `<env>-kafka`
+  (`kafka-credentials`, `kafka-ca`). The charts' defaults still describe the in-cluster stores; `envs/<env>/values/` overrides them. SES is on
+  in prod only, and only to the allowed addresses ([Secrets](secrets.md#every-ssm-parameter)). Stage and prod send telemetry to the collector
+  of their stack (`envs/<env>/common.yaml`); dev sends none (`OTEL_SDK_DISABLED`).
 - **Policy:** the policed namespaces are generated from the namespace list (`cluster-bootstrap`); its `profile` is the namespace type
   (`workload`, `kafka`, `waypoint`) and decides the rule set and the quota.
 - **Mesh:** every one of these namespaces is in Istio ambient, with no opt-out, and mutual TLS is strict.
@@ -68,7 +67,7 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
 - **Argo CD:** AppProject and ApplicationSet per environment; a project lists only its environment's service namespaces and may create no
   cluster-wide objects, quotas or limit ranges, and no network policy, Istio or Gateway API object and no Endpoints: the `<env>-rules`
   add-ons hold those, in the project `environments`. The `platform` project may create the HTTPRoutes in `<env>-frontend` and the Kafka and database
-  Secrets in the services' namespaces, `secrets` the ExternalSecrets in `dev-cart-service` and `{stage,prod}-product-catalog-service`.
+  Secrets in the services' namespaces, `secrets` the ExternalSecrets in `<env>-cart-service`.
 - **Shared on purpose:** the node pools (dev and stage), the Gateway, the Kyverno cluster policies.
   `envs/common.yaml` is one file for all three environments (a change there reaches prod as well), which is why it holds nothing that may differ; sizing is per environment, so a production HA change touches `envs/prod/common.yaml` only.
 
@@ -93,8 +92,7 @@ entry in `clusters/main/values/cluster-bootstrap.yaml`.
 1. `envs/qa/workloads.yaml` (copy of another environment, namespaces `qa-<app>`), `envs/qa/common.yaml` (sizing) and `envs/qa/values/` (copy; set the digests you want).
 2. The namespaces (`qa-<app>`, `qa-kafka`, `qa-waypoint`, tenant `qa`) in `clusters/main/values/cluster-bootstrap.yaml`.
 3. `policies/values.yaml`: `placement.tenants.qa` and `secretStores.qa`.
-4. `external-secrets-config/values.yaml`: `qa` in `environments` and an entry in `shop.environments` with its own `passwordPath`
-   (`qa/product-catalog-db/postgres-password`); create that SecureString by hand (`docs/secrets.md`).
+4. `external-secrets-config/values.yaml`: `qa` in `environments` and in `cache.environments`.
 5. `gitops/apps/appproject-qa.yaml` and `gitops/layers/workloads/applicationset-qa.yaml`; destinations in `appproject-{platform,secrets,environments}.yaml`;
    `clusters/main/values/qa-rules.yaml` and the add-on line `qa-rules` in `clusters/main/addons.yaml`.
 6. `platform-gateway/values.yaml`: a route (`shop-qa`, host `qa.shop`) in `qa-frontend`.

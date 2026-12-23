@@ -1,0 +1,6 @@
+# Grafana Alloy as a DaemonSet (files/node.alloy). Its namespace has no tenant label on purpose: with one, Kyverno would pin the pods to that
+# tenant's node pool, and the nodes of the other pools would have no collector (policies/ values `placement`).
+image: { repository: grafana/alloy, tag: v1.23.0, digest: "sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74" }
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }

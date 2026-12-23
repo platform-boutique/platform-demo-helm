@@ -1,0 +1,117 @@
+{{- $labels := dict "app.kubernetes.io/name" "grafana" "app.kubernetes.io/instance" .Release.Name }}
+{{- $dex := printf "https://dex.%s" .Values.domain }}
+{{- $datasources := include "grafana.datasources" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+data:
+  datasources.yaml: |
+    {{- $datasources | nindent 4 }}
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: platform-demo
+        folder: platform-demo
+        type: file
+        updateIntervalSeconds: 30
+        options: { path: /var/lib/grafana-dashboards }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- toYaml $labels | nindent 4 }}
+  ports:
+    - { name: http, port: 3000, targetPort: http, appProtocol: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+  annotations:
+    secret.reloader.stakater.com/reload: {{ .Values.oauth.secretName }}
+spec:
+  replicas: 1   # sessions live in the pod
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- toYaml $labels | nindent 8 }}
+      annotations:
+        checksum/datasources: {{ $datasources | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccountName }}
+      automountServiceAccountToken: false   # AWS credentials come through EKS's own projected token
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: grafana
+          image: {{ printf "%s:%s@%s" .Values.image.repository .Values.image.tag .Values.image.digest | quote }}
+          env:
+            - { name: GF_SERVER_ROOT_URL, value: "https://grafana.{{ .Values.domain }}" }
+            - { name: GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION, value: "true" }
+            - { name: GF_SECURITY_COOKIE_SECURE, value: "true" }
+            - { name: GF_AUTH_DISABLE_LOGIN_FORM, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_ENABLED, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_NAME, value: GitHub }
+            - { name: GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_CLIENT_ID, value: grafana }
+            - name: GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: {{ .Values.oauth.secretName }}, key: clientSecret } }
+            - { name: GF_AUTH_GENERIC_OAUTH_SCOPES, value: "openid profile email groups" }
+            - { name: GF_AUTH_GENERIC_OAUTH_AUTH_URL, value: "{{ $dex }}/auth" }
+            - { name: GF_AUTH_GENERIC_OAUTH_TOKEN_URL, value: "{{ $dex }}/token" }
+            - { name: GF_AUTH_GENERIC_OAUTH_API_URL, value: "{{ $dex }}/userinfo" }
+            - { name: GF_AUTH_GENERIC_OAUTH_USE_PKCE, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH, value: "contains(groups[*], '{{ .Values.oauth.adminGroup }}') && 'Admin' || 'Viewer'" }
+            # nothing is downloaded or reported at start (the default installs six plugins from grafana.com)
+            - { name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true" }
+            - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false" }
+          ports:
+            - { name: http, containerPort: 3000 }
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 60
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+            - { name: config, mountPath: /etc/grafana/provisioning/datasources/datasources.yaml, subPath: datasources.yaml, readOnly: true }
+            - { name: config, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yaml, subPath: dashboards.yaml, readOnly: true }
+            - { name: dashboards, mountPath: /var/lib/grafana-dashboards, readOnly: true }
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          configMap: { name: grafana }
+        - name: dashboards
+          configMap: { name: grafana-dashboards, optional: true }   # Application grafana-dashboards

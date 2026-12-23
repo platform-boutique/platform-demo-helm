@@ -11,6 +11,7 @@ spec:
     - https://github.com/platform-boutique/platform-demo-helm.git
     - https://kubernetes-sigs.github.io/metrics-server/
     - https://strimzi.io/charts/
+    - https://github.com/platform-boutique/platform-demo-observability.git   # Grafana's dashboards
   destinations:
     - { name: in-cluster, namespace: gateway-system }
     - { name: in-cluster, namespace: prod-gateway }
@@ -38,18 +39,30 @@ spec:
     - { name: in-cluster, namespace: prod-order-service }
     - { name: in-cluster, namespace: prod-email-service }
     # the databases of an environment (chart db-bootstrap), and each database's URL and CA in the namespace of the service that uses it
-    # (the Kafka client namespaces above are two of them). Only dev has a database so far.
+    # (the Kafka client namespaces above are two of them).
     - { name: in-cluster, namespace: dev-product-catalog-service }
     - { name: in-cluster, namespace: dev-review-service }
     - { name: in-cluster, namespace: dev-user-service }
     - { name: in-cluster, namespace: dev-inventory-service }
     - { name: in-cluster, namespace: dev-payment-service }
+    - { name: in-cluster, namespace: stage-product-catalog-service }
+    - { name: in-cluster, namespace: stage-review-service }
+    - { name: in-cluster, namespace: stage-user-service }
+    - { name: in-cluster, namespace: stage-inventory-service }
+    - { name: in-cluster, namespace: stage-payment-service }
+    - { name: in-cluster, namespace: prod-product-catalog-service }
+    - { name: in-cluster, namespace: prod-review-service }
+    - { name: in-cluster, namespace: prod-user-service }
+    - { name: in-cluster, namespace: prod-inventory-service }
+    - { name: in-cluster, namespace: prod-payment-service }
     - { name: in-cluster, namespace: dev-db-bootstrap }
     - { name: in-cluster, namespace: stage-db-bootstrap }
     - { name: in-cluster, namespace: prod-db-bootstrap }
     # observability stacks (chart observability)
     - { name: in-cluster, namespace: stage-monitoring }
     - { name: in-cluster, namespace: prod-monitoring }
+    - { name: in-cluster, namespace: monitoring }
+    - { name: in-cluster, namespace: node-collector }
   clusterResourceWhitelist:
     - { group: rbac.authorization.k8s.io, kind: ClusterRole }
     - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }

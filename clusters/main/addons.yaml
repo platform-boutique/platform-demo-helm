@@ -8,9 +8,10 @@
 - { app: dev-kafka,        chart: strimzi-kafka,    namespace: dev-kafka }
 - { app: stage-kafka,      chart: strimzi-kafka,    namespace: stage-kafka }
 - { app: prod-kafka,       chart: strimzi-kafka,    namespace: prod-kafka }
-# The databases and database users of an environment inside its RDS (chart db-bootstrap). Only the environments whose database Terraform
-# creates (stacks/platform data_environments, today dev): for stage or prod add the line here and clusters/main/values/<env>-db-bootstrap.yaml.
-- { app: dev-db-bootstrap, chart: db-bootstrap,     namespace: dev-db-bootstrap }
+# The databases and database users of an environment inside its RDS (chart db-bootstrap; the RDS: Terraform, stacks/platform data_environments).
+- { app: dev-db-bootstrap,   chart: db-bootstrap,   namespace: dev-db-bootstrap }
+- { app: stage-db-bootstrap, chart: db-bootstrap,   namespace: stage-db-bootstrap }
+- { app: prod-db-bootstrap,  chart: db-bootstrap,   namespace: prod-db-bootstrap }
 # The rules of each environment that its service charts cannot change: waypoint, access rules, timeouts, network walls (INFRA-PLAN 5.4.1, 5.5).
 - { app: dev-rules,        chart: environment-rules, namespace: dev-waypoint,   project: environments }
 - { app: stage-rules,      chart: environment-rules, namespace: stage-waypoint, project: environments }
@@ -18,3 +19,6 @@
 # Observability of stage and prod (INFRA-PLAN 5.8): one chart, one instance per stack; dev has none.
 - { app: stage-observability, chart: observability, namespace: stage-monitoring }
 - { app: prod-observability,  chart: observability, namespace: prod-monitoring }
+# The collector on every node and the one Grafana (its dashboards: gitops/layers/platform/application-grafana-dashboards.yaml).
+- { app: node-collector,      chart: node-collector, namespace: node-collector }
+- { app: grafana,             chart: grafana,        namespace: monitoring }

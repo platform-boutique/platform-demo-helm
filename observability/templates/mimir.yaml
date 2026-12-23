@@ -28,6 +28,10 @@ blocks_storage:
     flush_blocks_on_shutdown: true
   bucket_store:
     sync_dir: /data/tsdb-sync
+    ignore_blocks_within: 0s # with query_store_after below
+# Always ask S3 too. The defaults (10h, 12h) trust the volume for recent data, and a rebuilt cluster starts with an empty one.
+querier:
+  query_store_after: 0s
 ruler_storage:
   s3:
     bucket_name: {{ required "mimir.buckets.ruler is required" .Values.mimir.buckets.ruler }}

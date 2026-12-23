@@ -1,0 +1,24 @@
+# One Grafana for every stack, without a database or volume: data sources are below, dashboards come from the observability repository
+# (Application grafana-dashboards, ConfigMap of the same name). What somebody saves in the UI is gone after a restart.
+domain: platform-demo.click
+image: { repository: grafana/grafana, tag: 13.4.1, digest: "sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7" }
+
+# Created by Terraform with the annotation of the read-only CloudWatch role, together with the namespace.
+serviceAccountName: grafana
+
+# Data sources <tenant>-mimir, -loki, -tempo, -pyroscope per entry: tenant (header X-Scope-OrgID) -> namespace of the stack that holds it.
+# The dashboards pick them with their variable `env`, so the names are a contract with the observability repository.
+tenants:
+  - { name: prod, namespace: prod-monitoring }
+  - { name: stage, namespace: stage-monitoring }
+  - { name: platform, namespace: prod-monitoring }
+cloudwatchRegion: us-east-1
+
+# Sign-in: the Dex client `grafana`; its secret is in this Secret (external-secrets-config). Admins are a GitHub team, everybody else views.
+oauth:
+  secretName: grafana-oidc
+  adminGroup: platform-boutique:platform-admin
+
+resources:
+  requests: { cpu: 100m, memory: 512Mi }
+  limits: { memory: 1Gi }

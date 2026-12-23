@@ -8,7 +8,7 @@ The target is an **EKS** cluster whose infrastructure (VPC, cluster, Cilium, nod
    From there Argo CD creates the projects, the ApplicationSets, itself (from `gitops/argocd/values.yaml`), Kyverno and the policies, and one Application per entry of `clusters/main/addons.yaml` and of `envs/<env>/workloads.yaml`. See [GitOps](gitops.md) and [Environments](environments.md).
 3. Secrets are not in Git. They live in AWS Systems Manager Parameter Store (`/platform-demo/...`) and reach the cluster through External Secrets
    (see `secrets.md` in infra-terraform).
-4. The hostnames are `argocd`, `backstage`, `dex` and `shop` under `platform-demo.click`, plus `dev.shop` and `stage.shop` for the other two shop environments (`grafana` is a disabled route: no Grafana is deployed); people sign in with GitHub through Dex. DNS records and the certificate are Terraform's (see [Environments](environments.md)).
+4. The hostnames are `argocd`, `backstage`, `dex`, `grafana` and `shop` under `platform-demo.click`, plus `dev.shop` and `stage.shop` for the other two shop environments; people sign in with GitHub through Dex. DNS records and the certificate are Terraform's (see [Environments](environments.md)).
 
 ## Without Argo CD
 
@@ -24,4 +24,4 @@ helm upgrade --install platform-demo . -n platform-demo \
 ```
 
 Prerequisites either way: the service images on Docker Hub (pinned by digest, built, scanned and signed by the shared publish workflow), and HTTPS in front of the frontend (its cookies are `Secure`).
-The services export telemetry to `alloy.monitoring.svc.cluster.local` (or `--set global.monitoring.*`); no collector is deployed on the EKS cluster yet, so the exports fail and only add log noise.
+On EKS stage and prod send telemetry to `alloy.<env>-monitoring` (`envs/<env>/common.yaml`); dev sends none.

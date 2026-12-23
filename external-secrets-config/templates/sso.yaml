@@ -45,3 +45,23 @@ spec:
           app.kubernetes.io/part-of: argocd
   data:
     {{- include "esc.ssm" (dict "root" . "key" "clientSecret" "path" "sso/argocd-client-secret") | nindent 4 }}
+{{- if .Values.grafana.enabled }}
+---
+# monitoring/grafana-oidc: the Grafana client secret for Grafana itself (chart grafana).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ .Values.grafana.oidcSecretName }}
+  namespace: {{ .Values.grafana.namespace }}
+  labels: {{- include "esc.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  refreshInterval: {{ .Values.refreshInterval }}
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-platform }
+  target:
+    name: {{ .Values.grafana.oidcSecretName }}
+    creationPolicy: Owner
+  data:
+    {{- include "esc.ssm" (dict "root" . "key" "clientSecret" "path" "sso/grafana-client-secret") | nindent 4 }}
+{{- end }}

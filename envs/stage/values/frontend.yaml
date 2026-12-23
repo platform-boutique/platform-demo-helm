@@ -1,3 +1,8 @@
 image:
   tag: "sha-048ef29"
   digest: sha256:187558ded2f10f459a9b749c517d883a226b6a349e3f4690f4e397a1a8fc071d   # v1.0.9
+
+env:
+  # Browser telemetry (Grafana Faro) to this environment's gateway collector; the route is in chart platform-gateway.
+  FARO_COLLECTOR_URL: "https://stage.shop.platform-demo.click/collect"
+  FARO_ENV: stage

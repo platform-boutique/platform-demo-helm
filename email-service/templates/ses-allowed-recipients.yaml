@@ -1,0 +1,16 @@
+{{- with .Values.sesAllowedRecipients.parameter }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ses-allowed-recipients
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platform-common.labels" $ | nindent 4 }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: aws-parameter-store-{{ $.Values.global.environment }} }
+  target: { name: ses-allowed-recipients, creationPolicy: Owner }
+  data:
+    - secretKey: SES_ALLOWED_RECIPIENTS
+      remoteRef: { key: {{ . }} }
+{{- end }}
