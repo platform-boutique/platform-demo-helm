@@ -113,7 +113,7 @@ jobs:
           for dir in */; do
             chart=${dir%/}
             [ -f "$chart/Chart.yaml" ] || continue
-            case "$chart" in monitoring|platform-demo) continue ;; esac
+            [ "$chart" = platform-demo ] && continue
             grep -q 'repository:' "$chart/Chart.yaml" && helm dependency build "$chart"
           done
           helm dependency build platform-demo
@@ -124,7 +124,6 @@ jobs:
           for dir in */; do
             chart=${dir%/}
             [ -f "$chart/Chart.yaml" ] || continue
-            [ "$chart" = monitoring ] && continue # vendored upstream charts, not ours to lint
             args=()
             case "$chart" in
               product-catalog-db) args=(--set auth.password=x) ;;
@@ -330,7 +329,7 @@ jobs:
           for dir in */; do
             chart=${dir%/}
             [ -f "$chart/Chart.yaml" ] || continue
-            case "$chart" in monitoring|platform-demo) continue ;; esac
+            [ "$chart" = platform-demo ] && continue
             grep -q 'repository:' "$chart/Chart.yaml" && helm dependency build "$chart"
           done
 

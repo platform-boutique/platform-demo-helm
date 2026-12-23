@@ -38,11 +38,12 @@ cluster-bootstrap/        namespaces with their labels (Pod Security, Kyverno pr
 istiod/                   vendored upstream istio/istiod 1.32.2 plus a hostNetwork switch (the other Istio charts come from the Istio repository, gitops/layers/mesh/)
 environment-rules/        what one environment's service charts cannot change: waypoint, who may call whom, timeouts and retries, network walls; add-on <env>-rules
 mesh-policies/            rules for the whole mesh (namespace istio-system): strict mutual TLS, and nothing passes a waypoint unless a policy allows it
-platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system, strimzi-system and the prod gateway; who may reach the observability backends; kubelet probes of meshed pods
+platform-network-policies/ default-deny and allow rules (CiliumNetworkPolicy) for argocd, sso, backstage, gateway-system, strimzi-system and the prod gateway; who may reach the observability backends, their collectors and Grafana; kubelet probes of meshed pods
 external-secrets-config/  ClusterSecretStores and ExternalSecrets (AWS SSM Parameter Store / Secrets Manager -> Kubernetes Secrets)
 dex/, backstage/          SSO provider (Dex) and the developer portal (Backstage on RDS); deployed as add-ons from clusters/main/addons.yaml
 observability/            one observability stack (Mimir, Loki, Tempo, Pyroscope, one copy each, data in S3); add-ons stage-observability and prod-observability
-monitoring/               vendored upstream charts of Grafana and Alloy (unchanged; not deployed yet)
+node-collector/           Grafana Alloy on every node
+grafana/                  the one Grafana (dashboards: platform-demo-observability)
 platform-demo/            umbrella chart: `helm install` of the whole app without Argo CD (values-dev/prod.yaml)
 envs/common.yaml          only what is identical in every environment (network policy type, AWS API names)
 envs/{dev,stage,prod}/    the shop per environment: workloads.yaml (app list + namespace), common.yaml (sizing), values/<app>.yaml (image tag + digest, differences)
@@ -64,7 +65,7 @@ The target is an **EKS** cluster whose infrastructure (VPC, cluster, Cilium, nod
    From there Argo CD creates the projects, the ApplicationSets, itself (from `gitops/argocd/values.yaml`), Kyverno and the policies, and one Application per entry of `clusters/main/addons.yaml` and of `envs/<env>/workloads.yaml`. See [`gitops/README.md`](gitops/README.md).
 3. Secrets are not in Git. They live in AWS Systems Manager Parameter Store (`/platform-demo/...`) and reach the cluster through External Secrets
    (see `secrets.md` in infra-terraform).
-4. The hostnames are `argocd`, `backstage`, `dex` and `shop` under `platform-demo.click`, plus `dev.shop` and `stage.shop` for the other two shop environments (`grafana` is a disabled route: no Grafana is deployed); people sign in with GitHub through Dex. Hosts, DNS records and certificate names are Terraform's; see [Environments](docs/environments.md).
+4. The hostnames are `argocd`, `backstage`, `dex`, `grafana` and `shop` under `platform-demo.click`, plus `dev.shop` and `stage.shop` for the other two shop environments; people sign in with GitHub through Dex. Hosts, DNS records and certificate names are Terraform's; see [Environments](docs/environments.md).
 
 ### Without Argo CD
 
@@ -80,7 +81,7 @@ helm upgrade --install platform-demo . -n platform-demo \
 ```
 
 Prerequisites either way: the service images on Docker Hub (pinned by digest, built, scanned and signed by the shared publish workflow), and HTTPS in front of the frontend (its cookies are `Secure`).
-The services export telemetry to `alloy.monitoring.svc.cluster.local` (or `--set global.monitoring.*`); no collector is deployed on the EKS cluster yet, so the exports fail and only add log noise.
+On EKS stage and prod send telemetry to `alloy.<env>-monitoring` (`envs/<env>/common.yaml`); dev sends none.
 
 ## Promote an image
 

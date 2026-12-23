@@ -3,7 +3,7 @@ name: platform-demo
 description: >-
   Umbrella chart for the whole platform-demo application: frontend, nine backend services,
   PostgreSQL and Redis. The observability stack (Alloy, Mimir, Loki, Tempo, Pyroscope, Grafana)
-  is installed separately (see ../monitoring).
+  is installed separately (see ../observability, ../node-collector and ../grafana).
 type: application
 version: 0.2.0
 appVersion: "1.0.0"
