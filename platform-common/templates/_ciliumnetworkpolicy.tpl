@@ -7,6 +7,9 @@ Every service:
   out   the same, and DNS. Mesh traffic is a tunnel on 15008, so no application port appears for it.
 Kubelet probes of meshed pods are admitted by the cluster-wide policy of chart platform-network-policies.
 
+The shop's environments do not use this: envs/common.yaml switches it off, and chart environment-rules renders their walls, so that a
+service chart cannot change them. It stays for a chart installed on its own.
+
 Ways in or out a service switches on in its values (networkPolicy.walls, all default false):
   gateway    the environment's ingress gateway may reach it
   database   the environment's PostgreSQL (RDS), 5432

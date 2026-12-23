@@ -1,0 +1,146 @@
+# The rules of one environment. Installed once per environment (clusters/main/addons.yaml: dev-rules, stage-rules, prod-rules) into
+# <env>-waypoint; values in clusters/main/values/<env>-rules.yaml. INFRA-PLAN 5.4.1, 5.5.
+
+environment: ""   # dev | stage | prod (required)
+
+# The gateway that routes to this environment's frontend (chart platform-gateway). Its pods run as the ServiceAccount <name>-istio.
+gateway: { namespace: gateway-system, name: other }
+
+# The environment's waypoint. Kyverno places it (tenant label of <env>-waypoint): node pool, toleration, priority class.
+waypoint:
+  replicas: 1
+  # One replica per zone, strictly, and at most one down at a time. Only with replicas > 1.
+  zoneSpread: false
+
+# The static walls (templates/walls.yaml): which ways a service has besides the mesh and DNS.
+#   gateway   the environment's gateway may reach it      database  PostgreSQL (RDS)      cache  Valkey (ElastiCache Serverless)
+#   kafka     the environment's brokers                   aws       the APIs of awsHosts, through the VPC endpoints
+walls:
+  region: us-east-1
+  cacheRegion: use1                       # how ElastiCache abbreviates it in host names
+  awsHosts: [email.us-east-1.api.aws, sts.us-east-1.amazonaws.com]
+  kafkaCluster: shop                      # `clusterName` of chart strimzi-kafka
+  monitoring:                             # the environment's stack (<env>-monitoring); dev has none
+    enabled: true
+    ports: ["4317", "4040"]               # traces and metrics; profiles
+  services:
+    ad-service: []
+    cart-service: [cache]
+    checkout-service: [kafka]
+    currency-service: []
+    email-service: [database, kafka]      # prod adds aws (SES)
+    frontend: [gateway]
+    inventory-service: [database]
+    order-service: [database, kafka]
+    payment-service: [database]
+    product-catalog-service: [database]
+    recommendation-service: []
+    review-service: [database]
+    shipping-service: []
+    user-service: [database]
+
+# Envoy ejects a pod after this many failures in a row. Only useful with several replicas: with one, the ejected pod is the service.
+outlierDetection:
+  enabled: false
+  consecutive5xxErrors: 5
+  interval: 10s
+  baseEjectionTime: 30s
+  maxEjectionPercent: 34   # one of three
+
+# Connections and parallel requests per service; wide until the load test (INFRA-PLAN 5.10). connectTimeout: a Spot node that is gone.
+connectTimeout: 500ms
+maxConnections: 1024
+maxRequests: 1024
+
+# One entry per gRPC service. The namespace is <env>-<key>, the ServiceAccount <key>.
+#   port     port of the Service
+#   callers  the services that may call it; nobody else can, not even through the waypoint
+#   routes   groups of methods with the same limits. `timeout` is a backstop: longer than the longest deadline of any caller
+#            (~/Desktop/platform-demo-notes/p1/P1-10-deadlines.md, section 2). `retries` only for methods that change nothing: Istio then
+#            retries on connect failures and on the gRPC status UNAVAILABLE and CANCELLED. `perTry` where two tries fit into the timeout.
+# A method that is not listed gets no timeout and no retry (health checks, new methods).
+services:
+  ad-service:
+    port: 9555
+    callers: [frontend]
+    routes:
+      - { service: hipstershop.AdService, methods: [GetAds], timeout: 500ms }
+      - { service: hipstershop.AdService, methods: [RecordClick, GetAdStats], timeout: 1500ms }
+  cart-service:
+    port: 7070
+    callers: [frontend, checkout-service]
+    routes:
+      - { service: hipstershop.CartService, methods: [GetCart], timeout: 3500ms, retries: 1 }
+      - { service: hipstershop.CartService, methods: [AddItem, EmptyCart], timeout: 3500ms }
+  checkout-service:
+    port: 5050
+    callers: [frontend]
+    routes:
+      - { service: hipstershop.CheckoutService, methods: [PlaceOrder], timeout: 20s }
+  currency-service:
+    port: 7000
+    callers: [frontend, checkout-service]
+    routes:
+      - { service: hipstershop.CurrencyService, methods: [Convert, GetSupportedCurrencies], timeout: 3500ms, retries: 1, perTry: 1s }
+  email-service:
+    port: 8080
+    callers: [frontend]   # the mailbox. Not checkout: it calls SendOrderConfirmation only without Kafka, which every environment has
+    routes:
+      - { service: hipstershop.mailbox.MailboxService, methods: [ListOrderEmails, GetOrderEmail], timeout: 2s, retries: 1 }
+  inventory-service:
+    port: 8087
+    callers: [frontend, checkout-service]
+    routes:
+      - { service: hipstershop.inventory.InventoryService, methods: [GetStock], timeout: 1500ms, retries: 1 }
+      - { service: hipstershop.inventory.InventoryService, methods: [Reserve, Release], timeout: 6s }
+      - { service: hipstershop.inventory.InventoryService, methods: [Commit], timeout: 3500ms }
+  order-service:
+    port: 8085
+    callers: [frontend, checkout-service]
+    routes:
+      - { service: hipstershop.orders.OrderService, methods: [GetOrder], timeout: 5500ms, retries: 1 }
+      - { service: hipstershop.orders.OrderService, methods: [ListOrders], timeout: 2s, retries: 1 }
+      - { service: hipstershop.orders.OrderService, methods: [CreateOrder], timeout: 6s }
+      - { service: hipstershop.orders.OrderService, methods: [ConfirmOrder], timeout: 3500ms }
+      - { service: hipstershop.orders.OrderService, methods: [FailOrder], timeout: 11s }
+      - { service: hipstershop.orders.OrderService, methods: [ClaimOrders], timeout: 2s }
+  payment-service:
+    port: 50051
+    callers: [checkout-service]
+    routes:
+      - { service: hipstershop.PaymentService, methods: [Charge, Refund], timeout: 12s }
+      - { service: hipstershop.PaymentService, methods: [GetChargeStatus, VoidCharge], timeout: 4s }   # checkout gives them 3 s and repeats them itself
+  product-catalog-service:
+    port: 3550
+    callers: [frontend, checkout-service, recommendation-service]
+    routes:
+      - service: hipstershop.ProductCatalogService
+        methods: [GetProduct, ListProductsFiltered, ListCategories, SearchProducts]
+        timeout: 3500ms
+        retries: 1
+        perTry: 1s
+      - { service: hipstershop.ProductCatalogService, methods: [ListProducts], timeout: 2500ms, retries: 1, perTry: 1s }
+  recommendation-service:
+    port: 8080
+    callers: [frontend]
+    routes:
+      - { service: hipstershop.RecommendationService, methods: [ListRecommendations], timeout: 3500ms, retries: 1 }
+  review-service:
+    port: 8084
+    callers: [frontend]
+    routes:
+      - { service: hipstershop.ReviewService, methods: [ListReviews, GetRatingSummary], timeout: 600ms, retries: 1 }
+      - { service: hipstershop.ReviewService, methods: [AddReview], timeout: 2500ms }
+  shipping-service:
+    port: 50051
+    callers: [frontend, checkout-service]
+    routes:
+      - { service: hipstershop.ShippingService, methods: [GetQuote], timeout: 3500ms, retries: 1, perTry: 1s }
+      - { service: hipstershop.ShippingService, methods: [ShipOrder], timeout: 6s }
+  user-service:
+    port: 8086
+    callers: [frontend]
+    routes:
+      - { service: hipstershop.users.UserService, methods: [GetSession], timeout: 1500ms, retries: 1 }
+      - { service: hipstershop.users.UserService, methods: [Register, Login], timeout: 6s }
+      - { service: hipstershop.users.UserService, methods: [Logout], timeout: 2500ms }

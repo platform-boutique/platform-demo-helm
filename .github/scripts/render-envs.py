@@ -40,6 +40,10 @@ OWN_IMAGE_PREFIX = "mladenovskistefan/"
 UNSIGNED_OWN_IMAGES = {"product-catalog-db"}  # hand-built, no promotion of its own (see .github/workflows/ci.yaml)
 # The in-cluster stores have no namespace of their own (INFRA-PLAN MT-1): they run next to the one service that uses them.
 STORE_OWNERS = {"product-catalog-db": "product-catalog-service", "cart-redis": "cart-service"}
+# What only the platform may set in a service namespace (chart environment-rules)
+PLATFORM_ONLY = {("", "Endpoints"), ("discovery.k8s.io", "EndpointSlice"), ("networking.k8s.io", "NetworkPolicy"), ("cilium.io", "*"),
+                 ("gateway.networking.k8s.io", "*"), ("security.istio.io", "*"), ("networking.istio.io", "*"),
+                 ("telemetry.istio.io", "*"), ("extensions.istio.io", "*")}
 NAMESPACE_PROFILES = {"workload", "kafka", "waypoint"}  # the namespace types of the shop
 
 out = sys.argv[1]
@@ -200,6 +204,9 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
             if declared.get(ns, {}).get("tenant") != env or declared[ns].get("profile") != "workload":
                 error(f"{project_file}: destination namespace '{ns}' is not a declared service namespace of tenant {env}")
         forbidden = {r["kind"] for r in spec.get("namespaceResourceBlacklist", [])}
+        closed = {(r["group"], r["kind"]) for r in spec.get("namespaceResourceBlacklist", [])}
+        for missing in sorted(PLATFORM_ONLY - closed):
+            error(f"{project_file}: namespaceResourceBlacklist lacks {missing}: a service chart could open its own walls or access rules")
         if spec.get("clusterResourceWhitelist") != [] or not {"ResourceQuota", "LimitRange"} <= forbidden:
             error(f"{project_file}: an environment may create no cluster-wide objects, quotas or limit ranges")
         appset = load(appset_file)["spec"]
@@ -207,6 +214,24 @@ for cluster_dir in sorted(glob.glob("clusters/*/")):
         template = appset["template"]
         if files != [f"envs/{env}/workloads.yaml"] or template["spec"]["project"] != env or not template["metadata"]["name"].startswith(f"{env}-"):
             error(f"{appset_file}: must generate {env}-<app> Applications from envs/{env}/workloads.yaml in project {env}")
+
+    # every service has its walls and its access rules, on the port its Service really has, and every caller exists
+    for env, namespaces in env_namespaces.items():
+        rules = load("environment-rules/values.yaml")
+        rules = deep_merge(rules, load(f"clusters/{cluster}/values/{env}-rules.yaml") or {})
+        apps = {a for listed_apps in namespaces.values() for a in listed_apps} - set(STORE_OWNERS)
+        for app in sorted(apps - set(rules["walls"]["services"])):
+            error(f"environment-rules: '{app}' of {env} has no entry in walls.services (it would have no network)")
+        for app in sorted(apps - set(rules["services"]) - {"frontend"}):
+            error(f"environment-rules: '{app}' of {env} has no entry in services (nobody could call it)")
+        for app, s in rules["services"].items():
+            for caller in sorted(set(s["callers"]) - set(rules["services"]) - {"frontend"}):
+                error(f"environment-rules: '{app}' names the caller '{caller}', which is no service")
+            rendered_app = os.path.join(out, f"env-{env}-{app}.yaml")
+            if os.path.exists(rendered_app):
+                ports = {p["port"] for d in yaml.safe_load_all(open(rendered_app)) if d and d["kind"] == "Service" for p in d["spec"]["ports"]}
+                if s["port"] not in ports:
+                    error(f"environment-rules: '{app}' has port {s['port']}, its Service in {env} has {sorted(ports)}")
 
     policies = chart_values("policies", cluster)
     application = load("gitops/layers/security/application-policies.yaml")

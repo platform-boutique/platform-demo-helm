@@ -11,5 +11,7 @@ global:
     # is email.<region>.api.aws, not the SDK's default: a caller sets AWS_ENDPOINT_URL_SESV2 (envs/prod/values/email-service.yaml).
     awsHosts: [email.us-east-1.api.aws, sts.us-east-1.amazonaws.com]
     kafkaCluster: shop   # `clusterName` of chart strimzi-kafka
+networkPolicy:
+  enabled: false   # the walls of an environment are in chart environment-rules: a service chart cannot change them
 env:
   OTEL_LOGS_EXPORTER: "none"   # logs are read from stdout by the node collector, never pushed over OTLP (OB-7)

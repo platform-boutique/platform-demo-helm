@@ -26,7 +26,17 @@ spec:
     - { name: in-cluster, namespace: stage-user-service }
     # A second cluster for the shop: register it in Argo CD, then add its namespaces with `name: <cluster>`.
   clusterResourceWhitelist: []
-  # CiliumNetworkPolicy stays allowed: the service charts bring the environment's static walls with them (platform-common).
+  # Network walls, access rules and routing belong to the platform (project environments). All of them add up, so one more object from a
+  # service chart would open what the platform closed. Endpoints: a Service could be pointed at another service's pods.
   namespaceResourceBlacklist:
     - { group: "", kind: ResourceQuota }
     - { group: "", kind: LimitRange }
+    - { group: "", kind: Endpoints }
+    - { group: discovery.k8s.io, kind: EndpointSlice }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: cilium.io, kind: "*" }
+    - { group: gateway.networking.k8s.io, kind: "*" }
+    - { group: security.istio.io, kind: "*" }
+    - { group: networking.istio.io, kind: "*" }
+    - { group: telemetry.istio.io, kind: "*" }
+    - { group: extensions.istio.io, kind: "*" }

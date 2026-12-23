@@ -15,7 +15,7 @@ the Gateway, External Secrets, ...) exists once, in namespaces without a prefix,
 
 ```
 envs/common.yaml              only what is identical in every environment (network policy type, AWS API names)
-envs/<env>/common.yaml        sizing of the environment (replicas, HPA, PDB, topology spread) and the facts of its network walls
+envs/<env>/common.yaml        sizing of the environment (replicas, HPA, PDB, topology spread)
 envs/<env>/workloads.yaml     the app list: { app, chart, namespace }   (app == chart directory name)
 envs/<env>/values/<app>.yaml  what differs: image.tag + image.digest, plus app-specific settings
 clusters/main/addons.yaml     the platform's own apps (Gateway, Dex, Backstage)
@@ -46,12 +46,14 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
 ## Isolation
 
 - **Network:** static walls in Cilium (INFRA-PLAN 5.4.1). Kyverno generates a default-deny `CiliumNetworkPolicy` into every service
-  namespace (`platform.demo/profile: workload`), and every service chart adds the walls of its environment (`platform-common`): in and out
-  only within the namespaces of the same `platform.demo/tenant`, on the mesh port 15008, plus DNS. What a service needs beyond that it
-  switches on in `networkPolicy.walls` (`gateway`, `database`, `cache`, `kafka`, `aws`); the names behind the last ones are in
-  `envs/common.yaml` and `envs/<env>/common.yaml`. Database, cache and AWS APIs are selected by DNS name (the AWS names resolve to VPC
-  interface endpoints). Kafka's side is in chart `strimzi-kafka`. Who may call whom inside an environment is for the mesh and **not
-  written yet** (P4-03).
+  namespace (`platform.demo/profile: workload`), and chart `environment-rules` (add-on `<env>-rules`) adds one policy `walls` to each: in
+  and out only within the namespaces of the same `platform.demo/tenant`, on the mesh port 15008, plus DNS. What a service needs beyond that
+  is listed in `walls.services` (`gateway`, `database`, `cache`, `kafka`, `aws`), with what differs per environment in
+  `clusters/main/values/<env>-rules.yaml`. Database, cache and AWS APIs are selected by DNS name (the AWS names resolve to VPC interface
+  endpoints). Kafka's side is in chart `strimzi-kafka`. The service charts render no network policy (`envs/common.yaml`).
+- **Who may call whom:** calls to a service go through the environment's waypoint (namespace `<env>-waypoint`), which admits only the
+  `callers` named for that service in `environment-rules/values.yaml`; its pods accept only the waypoint (the frontend only the gateway).
+  The same file sets timeouts and retries per gRPC method. A new call between services needs the caller added there.
 - **Addresses:** short service names do not resolve across namespaces. With `global.namespacePerApp` (`envs/common.yaml`) the charts build
   `<service>.<env>-<service>.svc.cluster.local:<port>` (`platform-common.address`; use it for every new dependency).
 - **Data services (dev):** PostgreSQL is RDS: chart `db-bootstrap` creates the databases and puts `database-credentials` (`DATABASE_URL`,
@@ -61,10 +63,11 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
   telemetry (`OTEL_SDK_DISABLED`, `envs/dev/common.yaml`).
 - **Policy:** the policed namespaces are generated from the namespace list (`cluster-bootstrap`); its `profile` is the namespace type
   (`workload`, `kafka`, `waypoint`) and decides the rule set and the quota.
-- **Mesh:** every one of these namespaces is in Istio ambient, with no opt-out; waypoints and access rules are still to come (P4).
+- **Mesh:** every one of these namespaces is in Istio ambient, with no opt-out, and mutual TLS is strict.
 - **Secrets:** each environment has its own stores and IAM role (see [Secrets](secrets.md#one-store-per-tenant)).
 - **Argo CD:** AppProject and ApplicationSet per environment; a project lists only its environment's service namespaces and may create no
-  cluster-wide objects, quotas or limit ranges. The `platform` project may create the HTTPRoutes in `<env>-frontend` and the Kafka and database
+  cluster-wide objects, quotas or limit ranges, and no network policy, Istio or Gateway API object and no Endpoints: the `<env>-rules`
+  add-ons hold those, in the project `environments`. The `platform` project may create the HTTPRoutes in `<env>-frontend` and the Kafka and database
   Secrets in the services' namespaces, `secrets` the ExternalSecrets in `dev-cart-service` and `{stage,prod}-product-catalog-service`.
 - **Shared on purpose:** the node pools (dev and stage), the Gateway, the Kyverno cluster policies.
   `envs/common.yaml` is one file for all three environments (a change there reaches prod as well), which is why it holds nothing that may differ; sizing is per environment, so a production HA change touches `envs/prod/common.yaml` only.
@@ -79,6 +82,8 @@ not `sha256:<64 hex>`, and CI verifies the cosign signature of every digest.
 5. The namespaces `<env>-<app>` in `clusters/main/values/cluster-bootstrap.yaml` and in the destinations of `gitops/apps/appproject-<env>.yaml`
    (the 14 services of the shop are already there).
 6. The catalog entry in the app's own repository (`argocd/app-name: <env>-<app>`, see the portal documentation).
+7. `environment-rules/values.yaml`: the app in `walls.services` (what it reaches outside the mesh), an entry in `services` (port, callers,
+   methods) and its name in the `callers` of what it calls. CI fails without the first two.
 
 A platform add-on is one line in `clusters/main/addons.yaml` and, if it has a namespace of its own, one
 entry in `clusters/main/values/cluster-bootstrap.yaml`.
@@ -90,7 +95,8 @@ entry in `clusters/main/values/cluster-bootstrap.yaml`.
 3. `policies/values.yaml`: `placement.tenants.qa` and `secretStores.qa`.
 4. `external-secrets-config/values.yaml`: `qa` in `environments` and an entry in `shop.environments` with its own `passwordPath`
    (`qa/product-catalog-db/postgres-password`); create that SecureString by hand (`docs/secrets.md`).
-5. `gitops/apps/appproject-qa.yaml` and `gitops/layers/workloads/applicationset-qa.yaml`; destinations in `appproject-{platform,secrets}.yaml`.
+5. `gitops/apps/appproject-qa.yaml` and `gitops/layers/workloads/applicationset-qa.yaml`; destinations in `appproject-{platform,secrets,environments}.yaml`;
+   `clusters/main/values/qa-rules.yaml` and the add-on line `qa-rules` in `clusters/main/addons.yaml`.
 6. `platform-gateway/values.yaml`: a route (`shop-qa`, host `qa.shop`) in `qa-frontend`.
 7. The databases: `clusters/main/values/qa-db-bootstrap.yaml`, the add-on line in `clusters/main/addons.yaml`, the namespace
    `qa-db-bootstrap` (list and `appproject-platform.yaml`), `qa` in the `environment` list of `db-bootstrap/values.schema.json`, and the

@@ -1,0 +1,61 @@
+{{- /*
+Per service: timeouts and retries by gRPC method (HTTPRoute, path /<package.Service>/<Method>) and connection caps (DestinationRule).
+Applied by the waypoint. Istio's own default retries are off (clusters/main/values/istiod.yaml), so a rule without `retry` never retries.
+*/ -}}
+{{- $env := include "er.env" . }}
+{{- range $name, $s := .Values.services }}
+{{- $ns := printf "%s-%s" $env $name }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "er.labels" $ | nindent 4 }}
+spec:
+  parentRefs:
+    - { group: "", kind: Service, name: {{ $name }}, port: {{ $s.port }} }
+  rules:
+    {{- range $r := $s.routes }}
+    - matches:
+        {{- range $r.methods }}
+        - path: { type: Exact, value: /{{ $r.service }}/{{ . }} }
+        {{- end }}
+      timeouts:
+        request: {{ $r.timeout }}
+        {{- with $r.perTry }}
+        backendRequest: {{ . }}
+        {{- end }}
+      {{- with $r.retries }}
+      retry: { attempts: {{ . }}, backoff: 25ms }
+      {{- end }}
+      backendRefs:
+        - { name: {{ $name }}, port: {{ $s.port }} }
+    {{- end }}
+    - backendRefs:   # everything else, unlimited: without this rule an unlisted method would get 404
+        - { name: {{ $name }}, port: {{ $s.port }} }
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "er.labels" $ | nindent 4 }}
+spec:
+  host: {{ $name }}.{{ $ns }}.svc.cluster.local
+  trafficPolicy:
+    connectionPool:
+      tcp: { connectTimeout: {{ $.Values.connectTimeout }}, maxConnections: {{ $.Values.maxConnections }} }
+      http: { http2MaxRequests: {{ $.Values.maxRequests }} }
+    {{- with $.Values.outlierDetection }}
+    {{- if .enabled }}
+    outlierDetection:
+      consecutive5xxErrors: {{ .consecutive5xxErrors }}
+      interval: {{ .interval }}
+      baseEjectionTime: {{ .baseEjectionTime }}
+      maxEjectionPercent: {{ .maxEjectionPercent }}
+    {{- end }}
+    {{- end }}
+{{- end }}

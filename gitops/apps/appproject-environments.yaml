@@ -1,0 +1,25 @@
+# The rules of the environments (chart environment-rules). Separate from the projects dev, stage and prod on purpose: those hold the service
+# charts, which must not be able to change who may call them or where they may connect.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: environments
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Waypoint, access rules, timeouts and network walls of each environment. Only these kinds, only in namespaces of the environments.
+  sourceRepos:
+    - https://github.com/platform-boutique/platform-demo-helm.git
+  destinations:
+    - { name: in-cluster, namespace: "dev-*" }
+    - { name: in-cluster, namespace: "stage-*" }
+    - { name: in-cluster, namespace: "prod-*" }
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: "", kind: ConfigMap }
+    - { group: gateway.networking.k8s.io, kind: Gateway }
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute }
+    - { group: security.istio.io, kind: AuthorizationPolicy }
+    - { group: networking.istio.io, kind: DestinationRule }
+    - { group: cilium.io, kind: CiliumNetworkPolicy }

@@ -1,0 +1,58 @@
+{{- /*
+Who may call whom. Two policies per service, both needed:
+  callers         at the waypoint (targetRefs): the ServiceAccounts of `callers`. Without a match the caller gets PERMISSION_DENIED.
+  only-waypoint   at the pods, enforced by ztunnel: only the waypoint may connect. Without it a call to a pod address, or any call while
+                  the waypoint is missing, would skip `callers` (https://istio.io/latest/docs/ambient/usage/waypoint/#require-waypoint).
+The frontend is called by the gateway alone, which goes to the pods directly and not through the waypoint.
+A Service without a `callers` policy is refused by mesh-policies (waypoint-default-deny).
+*/ -}}
+{{- $env := include "er.env" . }}
+{{- range $name, $s := .Values.services }}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: callers
+  namespace: {{ $env }}-{{ $name }}
+  labels:
+    {{- include "er.labels" $ | nindent 4 }}
+spec:
+  targetRefs:
+    - { group: "", kind: Service, name: {{ $name }} }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              {{- range $s.callers }}
+              - cluster.local/ns/{{ $env }}-{{ . }}/sa/{{ . }}
+              {{- end }}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: only-waypoint
+  namespace: {{ $env }}-{{ $name }}
+  labels:
+    {{- include "er.labels" $ | nindent 4 }}
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/{{ $env }}-waypoint/sa/waypoint]
+{{- end }}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: only-gateway
+  namespace: {{ $env }}-frontend
+  labels:
+    {{- include "er.labels" . | nindent 4 }}
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/{{ .Values.gateway.namespace }}/sa/{{ .Values.gateway.name }}-istio]

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: environment-rules
+description: >-
+  What the platform decides for one environment of the shop and its service charts cannot change: the waypoint, who may call whom
+  (AuthorizationPolicy), the network walls (CiliumNetworkPolicy), and timeouts, retries and connection caps per service (HTTPRoute, DestinationRule). Not where the waypoint or the
+  Gateway API CRDs come from: istiod registers the class istio-waypoint, Terraform installs the CRDs.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

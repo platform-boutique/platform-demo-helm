@@ -22,7 +22,7 @@ Network walls (`templates/networkpolicy.yaml`; Strimzi's own NetworkPolicies are
 directions. The brokers admit each other, the Entity Operator, the cluster operator (`strimzi-system`) and the namespaces of `clients`; they
 reach each other, DNS and the Kubernetes API. The Entity Operator reaches DNS, the API and the brokers. In the mesh everything arrives on
 port 15008 and Cilium does not see the port inside the tunnel, so these rules say which pods, not which port. The operator's egress and the
-kubelet probe rule are in `platform-network-policies`; a client service opens its side with `networkPolicy.walls.kafka` (platform-common).
+kubelet probe rule are in `platform-network-policies`; a client service's side is `kafka` in `walls.services` of chart `environment-rules`.
 
 Ports (`templates/authorization.yaml`; ztunnel enforces them, it knows the real port; Kafka has no waypoint): the services of `clients` reach
 only the TLS listener 9093; 9090, 9091 and 8443 are for the brokers, the Entity Operator (9091) and the cluster operator, on top of Strimzi's
