@@ -24,7 +24,9 @@ platform-root  (Terraform; path gitops/apps)
 
 Sync waves order the Applications *inside* one parent: Argo CD syncs a wave, waits until everything in it is Healthy, then starts the next. Layer Applications are the unit of ordering; waves inside a layer order its Applications.
 
-Argo CD has no health for an Application itself, so the waves wait only because of the check in `argocd/values.yaml` (`configs.cm`; Terraform's bootstrap values carry the same text): an Application is Healthy once a sync has finished and the health computed after it is Healthy. Every Application and ApplicationSet template, and `platform-root`, retries a failed sync without limit (`retry.limit: -1`, at most 3 minutes apart), and each retry takes the newest commit (`refresh: true`). So a slow start delays the platform instead of ending the sync for good.
+Argo CD has no health for an Application itself, so the waves wait only because of the check in `argocd/values.yaml` (`configs.cm`; Terraform's bootstrap values carry the same text): an Application is Healthy once a sync has finished and the health computed after it is Healthy. Every Application and ApplicationSet template, and `platform-root`, retries a failed sync without limit (`retry.limit: -1`, at most 3 minutes apart), and each retry takes the newest commit (`refresh: true`). So a slow start delays the platform instead of ending the sync for good. A child whose source cannot be read, or whose sync has been retried 5 times, counts as Degraded: that ends the waiting sync of its parent, whose retry then applies a fix to the child's own Application file.
+
+A retry renews the commit, not the Application's own settings: path, chart version and inline values stay as they were when the sync started. After changing one of those for an Application whose sync keeps failing, end that sync once: `kubectl -n argocd patch application <name> --type merge -p '{"status":{"operationState":{"phase":"Terminating"}}}'`.
 
 | Layer / wave | Application | Project | What it is | Why here |
 |---|---|---|---|---|
