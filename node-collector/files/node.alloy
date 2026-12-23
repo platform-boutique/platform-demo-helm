@@ -1,0 +1,251 @@
+// The node collector (INFRA-PLAN OB-5): on every node, reads that node's container logs and container metrics through the Kubernetes API and
+// the kubelet, no host path. dev is ignored (OB-1). What belongs to stage or prod goes to that environment's gateway collector, everything
+// else to prod's ports for the tenant `platform` (OB-3). The gateway sets the tenant, by the port.
+
+discovery.kubernetes "pods" {
+	role = "pod"
+
+	selectors {
+		role  = "pod"
+		field = "spec.nodeName=" + sys.env("NODE_NAME")
+	}
+}
+
+discovery.relabel "logs" {
+	targets = discovery.kubernetes.pods.targets
+
+	rule {
+		source_labels = ["__meta_kubernetes_namespace"]
+		regex         = "dev-.*"
+		action        = "drop"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_phase"]
+		regex         = "Pending|Succeeded|Failed"
+		action        = "drop"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_namespace"]
+		target_label  = "namespace"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_name"]
+		target_label  = "pod"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_container_name"]
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_container_name"]
+		separator     = ";"
+		regex         = "([^;]+);.*|;(.+)"
+		replacement   = "$1$2"
+		target_label  = "service_name"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_namespace"]
+		regex         = "(stage|prod)-.*"
+		target_label  = "environment"
+	}
+
+	rule {
+		source_labels = ["environment"]
+		regex         = ""
+		replacement   = "platform"
+		target_label  = "environment"
+	}
+}
+
+loki.source.kubernetes "pods" {
+	targets    = discovery.relabel.logs.output
+	forward_to = [loki.process.pods.receiver]
+}
+
+loki.process "pods" {
+	stage.json {
+		expressions = {trace_id = "", span_id = ""}
+	}
+
+	stage.structured_metadata {
+		values = {trace_id = "", span_id = "", pod = ""}
+	}
+
+	stage.label_drop {
+		values = ["pod", "instance", "job"]
+	}
+	forward_to = [
+		loki.relabel.stage.receiver,
+		loki.relabel.prod.receiver,
+		loki.relabel.platform.receiver,
+	]
+}
+
+loki.relabel "stage" {
+	rule {
+		source_labels = ["environment"]
+		regex         = "stage"
+		action        = "keep"
+	}
+	forward_to = [loki.write.stage.receiver]
+}
+
+loki.relabel "prod" {
+	rule {
+		source_labels = ["environment"]
+		regex         = "prod"
+		action        = "keep"
+	}
+	forward_to = [loki.write.prod.receiver]
+}
+
+loki.relabel "platform" {
+	rule {
+		source_labels = ["environment"]
+		regex         = "platform"
+		action        = "keep"
+	}
+	forward_to = [loki.write.platform.receiver]
+}
+
+loki.write "stage" {
+	endpoint {
+		url = "http://alloy.stage-monitoring.svc.cluster.local:3100/loki/api/v1/push"
+	}
+}
+
+loki.write "prod" {
+	endpoint {
+		url = "http://alloy.prod-monitoring.svc.cluster.local:3100/loki/api/v1/push"
+	}
+}
+
+loki.write "platform" {
+	endpoint {
+		url = "http://alloy.prod-monitoring.svc.cluster.local:3101/loki/api/v1/push"
+	}
+}
+
+discovery.kubernetes "node" {
+	role = "node"
+
+	selectors {
+		role  = "node"
+		field = "metadata.name=" + sys.env("NODE_NAME")
+	}
+}
+
+discovery.relabel "node" {
+	targets = discovery.kubernetes.node.targets
+
+	rule {
+		source_labels = ["__meta_kubernetes_node_name"]
+		target_label  = "node"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_node_label_platform_demo_pool"]
+		target_label  = "pool"
+	}
+}
+
+prometheus.scrape "cadvisor" {
+	targets           = discovery.relabel.node.output
+	job_name          = "cadvisor"
+	scheme            = "https"
+	metrics_path      = "/metrics/cadvisor"
+	scrape_interval   = "60s"
+	bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+	tls_config {
+		insecure_skip_verify = true
+	}
+	forward_to = [prometheus.relabel.keep.receiver]
+}
+
+prometheus.scrape "resource" {
+	targets           = discovery.relabel.node.output
+	job_name          = "kubelet-resource"
+	scheme            = "https"
+	metrics_path      = "/metrics/resource"
+	scrape_interval   = "60s"
+	bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+	tls_config {
+		insecure_skip_verify = true
+	}
+	forward_to = [prometheus.relabel.keep.receiver]
+}
+
+prometheus.relabel "keep" {
+	rule {
+		source_labels = ["__name__"]
+		regex         = "node_cpu_usage_seconds_total|node_memory_working_set_bytes|container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_periods_total|container_network_(receive|transmit)_bytes_total|container_oom_events_total|up"
+		action        = "keep"
+	}
+
+	// The kubelet's resource metrics repeat two container metrics that cadvisor already gives: a sum would count every container twice.
+	rule {
+		source_labels = ["job", "__name__"]
+		regex         = "kubelet-resource;container_.*"
+		action        = "drop"
+	}
+
+	rule {
+		source_labels = ["namespace"]
+		regex         = "dev-.*"
+		action        = "drop"
+	}
+	forward_to = [prometheus.relabel.stage.receiver, prometheus.relabel.prod.receiver, prometheus.relabel.platform.receiver]
+}
+
+prometheus.relabel "stage" {
+	rule {
+		source_labels = ["namespace"]
+		regex         = "stage-.*"
+		action        = "keep"
+	}
+	forward_to = [prometheus.remote_write.stage.receiver]
+}
+
+prometheus.relabel "prod" {
+	rule {
+		source_labels = ["namespace"]
+		regex         = "prod-.*"
+		action        = "keep"
+	}
+	forward_to = [prometheus.remote_write.prod.receiver]
+}
+
+prometheus.relabel "platform" {
+	rule {
+		source_labels = ["namespace"]
+		regex         = "(stage|prod)-.*"
+		action        = "drop"
+	}
+	forward_to = [prometheus.remote_write.platform.receiver]
+}
+
+prometheus.remote_write "stage" {
+	endpoint {
+		url = "http://alloy.stage-monitoring.svc.cluster.local:9009/api/v1/metrics/write"
+	}
+}
+
+prometheus.remote_write "prod" {
+	endpoint {
+		url = "http://alloy.prod-monitoring.svc.cluster.local:9009/api/v1/metrics/write"
+	}
+}
+
+prometheus.remote_write "platform" {
+	endpoint {
+		url = "http://alloy.prod-monitoring.svc.cluster.local:9010/api/v1/metrics/write"
+	}
+}

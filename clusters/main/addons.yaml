@@ -18,3 +18,5 @@
 # Observability of stage and prod (INFRA-PLAN 5.8): one chart, one instance per stack; dev has none.
 - { app: stage-observability, chart: observability, namespace: stage-monitoring }
 - { app: prod-observability,  chart: observability, namespace: prod-monitoring }
+# The collector on every node.
+- { app: node-collector,      chart: node-collector, namespace: node-collector }

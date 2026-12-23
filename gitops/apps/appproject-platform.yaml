@@ -50,6 +50,7 @@ spec:
     # observability stacks (chart observability)
     - { name: in-cluster, namespace: stage-monitoring }
     - { name: in-cluster, namespace: prod-monitoring }
+    - { name: in-cluster, namespace: node-collector }
   clusterResourceWhitelist:
     - { group: rbac.authorization.k8s.io, kind: ClusterRole }
     - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }

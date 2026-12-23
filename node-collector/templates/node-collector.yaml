@@ -1,0 +1,104 @@
+{{- $labels := dict "app.kubernetes.io/name" "node-collector" "app.kubernetes.io/instance" .Release.Name }}
+{{- $config := .Files.Get "files/node.alloy" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: node-collector
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+data:
+  node.alloy: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: node-collector
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+---
+# Read-only: find the node's pods, read their logs, read the kubelet's metrics.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: node-collector
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+rules:
+  - { apiGroups: [""], resources: [pods, nodes], verbs: [get, list, watch] }
+  - { apiGroups: [""], resources: [pods/log, nodes/metrics], verbs: [get] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: node-collector
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: node-collector }
+subjects:
+  - { kind: ServiceAccount, name: node-collector, namespace: {{ .Release.Namespace }} }
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-collector
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- toYaml $labels | nindent 6 }}
+  updateStrategy:
+    rollingUpdate: { maxUnavailable: 50% }
+  template:
+    metadata:
+      labels:
+        {{- toYaml $labels | nindent 8 }}
+      annotations:
+        checksum/config: {{ $config | sha256sum }}
+    spec:
+      serviceAccountName: node-collector
+      enableServiceLinks: false
+      priorityClassName: system-node-critical
+      tolerations:
+        - { key: platform.demo/pool, operator: Exists, effect: NoSchedule }   # every pool
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 473
+        runAsGroup: 473
+        fsGroup: 473
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: alloy
+          image: {{ printf "%s:%s@%s" .Values.image.repository .Values.image.tag .Values.image.digest | quote }}
+          args:
+            - run
+            - --storage.path=/var/lib/alloy/data
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --disable-reporting
+            - /etc/alloy
+          env:
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+          ports:
+            - { name: http, containerPort: 12345 }
+          readinessProbe:
+            httpGet: { path: /-/ready, port: http }
+          livenessProbe:
+            httpGet: { path: /-/ready, port: http }
+            initialDelaySeconds: 30
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/alloy, readOnly: true }
+            - { name: data, mountPath: /var/lib/alloy }
+      volumes:
+        - name: config
+          configMap: { name: node-collector }
+        - name: data
+          emptyDir: {}
