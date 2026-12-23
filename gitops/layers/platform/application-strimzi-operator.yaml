@@ -35,6 +35,10 @@ spec:
         tolerations:
           - { key: platform.demo/pool, operator: Equal, value: platform, effect: NoSchedule }
         priorityClassName: platform-high
+        # Off (owner decision 2026-12-23): Strimzi's own NetworkPolicies let in only Kafka's ports, but in the ambient mesh pod traffic
+        # arrives on port 15008, so they would cut the brokers off from the operator and each other. Who may reach Kafka is for the mesh
+        # and the platform's own network rules; those for <env>-kafka are not written yet (INFRA-PLAN P4-02).
+        generateNetworkPolicy: false
   destination: { name: in-cluster, namespace: strimzi-system }
   syncPolicy:
     automated: { prune: true, selfHeal: true }
