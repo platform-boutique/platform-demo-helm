@@ -65,7 +65,6 @@ env:
   SERVICE_VERSION: "{{ .Chart.AppVersion }}"
   PORT: "9555"
   PYROSCOPE_ADDR: "{{ .Values.global.monitoring.pyroscopeAddr }}"
-  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
 
 secretEnv: []
 extraEnv: []
@@ -102,8 +101,8 @@ resources:
 # Pod/container hardening (restricted Pod Security Standard).
 podSecurityContext:
   runAsNonRoot: true
-  runAsUser: 100
-  runAsGroup: 101
+  runAsUser: 10001
+  runAsGroup: 10001
   seccompProfile:
     type: RuntimeDefault
 securityContext:

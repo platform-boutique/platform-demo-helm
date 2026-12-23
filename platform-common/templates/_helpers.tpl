@@ -13,6 +13,22 @@ change every caller.
 {{- default (include "platform-common.name" .) .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{/*
+host:port of another service of the same environment, for use in `env` values:
+  '{{ include "platform-common.address" (dict "ctx" . "app" "cart-service" "port" 7070) }}'
+With global.namespacePerApp (envs/common.yaml) every service runs in the namespace <env>-<service> (INFRA-PLAN MT-1), where the short
+name does not resolve. Without it (one namespace for all: the umbrella chart platform-demo) the short name is used.
+*/}}
+{{- define "platform-common.address" -}}
+{{- $global := .ctx.Values.global | default dict -}}
+{{- if $global.namespacePerApp -}}
+{{- $env := required "global.environment is required with global.namespacePerApp (envs/<env>/common.yaml)" $global.environment -}}
+{{- printf "%s.%s-%s.svc.cluster.local:%v" .app $env .app .port -}}
+{{- else -}}
+{{- printf "%s:%v" .app .port -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "platform-common.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}

@@ -104,7 +104,13 @@ initContainers:
       capabilities: { drop: ["ALL"] }
       seccompProfile: { type: RuntimeDefault }
 
-startupProbe: null
+# NOT_SERVING until the database is reachable and migrated: up to 5 minutes before liveness may restart it.
+startupProbe:
+  grpc:
+    port: 8084
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 60
 readinessProbe:
   grpc:
     port: 8084

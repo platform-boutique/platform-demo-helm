@@ -30,7 +30,7 @@ strategy:
   rollingUpdate:
     maxSurge: 25%
     maxUnavailable: 0   # never drop capacity during a rollout
-terminationGracePeriodSeconds: 30
+terminationGracePeriodSeconds: 75   # an order in flight must finish (payment, order storage, Kafka publish)
 preStopSleepSeconds: 5   # lets endpoints drain before SIGTERM
 
 serviceAccount:
@@ -66,12 +66,12 @@ env:
   PORT: "5050"
   ENABLE_PROFILING: "1"
   PYROSCOPE_ADDR: "{{ .Values.global.monitoring.pyroscopeAddr }}"
-  PRODUCT_CATALOG_SERVICE_ADDR: "product-catalog-service:3550"
-  CART_SERVICE_ADDR: "cart-service:7070"
-  CURRENCY_SERVICE_ADDR: "currency-service:7000"
-  SHIPPING_SERVICE_ADDR: "shipping-service:50051"
-  PAYMENT_SERVICE_ADDR: "payment-service:50051"
-  EMAIL_SERVICE_ADDR: "email-service:8080"
+  PRODUCT_CATALOG_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "product-catalog-service" "port" 3550) }}'
+  CART_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "cart-service" "port" 7070) }}'
+  CURRENCY_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "currency-service" "port" 7000) }}'
+  SHIPPING_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "shipping-service" "port" 50051) }}'
+  PAYMENT_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "payment-service" "port" 50051) }}'
+  EMAIL_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "email-service" "port" 8080) }}'
 
 secretEnv: []
 extraEnv: []

@@ -2,6 +2,7 @@
 # envs/<env>/common.yaml (sizing profile of the environment), then envs/<env>/values/<app>.yaml. A change here reaches all three
 # environments at once, prod included, so anything that may ever differ per environment belongs in envs/<env>/common.yaml.
 global:
+  namespacePerApp: true # every service runs in <env>-<service>: service addresses carry the namespace (platform-common.address)
   networkPolicy:
     type: cilium        # CiliumNetworkPolicy: the static walls of platform-common (INFRA-PLAN 5.4.1)
   walls:
@@ -10,3 +11,5 @@ global:
     # is email.<region>.api.aws, not the SDK's default: a caller sets AWS_ENDPOINT_URL_SESV2 (envs/prod/values/email-service.yaml).
     awsHosts: [email.us-east-1.api.aws, sts.us-east-1.amazonaws.com]
     kafkaCluster: shop   # `clusterName` of chart strimzi-kafka
+env:
+  OTEL_LOGS_EXPORTER: "none"   # logs are read from stdout by the node collector, never pushed over OTLP (OB-7)

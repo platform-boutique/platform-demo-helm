@@ -30,7 +30,7 @@ strategy:
   rollingUpdate:
     maxSurge: 25%
     maxUnavailable: 0   # never drop capacity during a rollout
-terminationGracePeriodSeconds: 5
+terminationGracePeriodSeconds: 20   # a mail being sent and the consumer's last commit must finish
 preStopSleepSeconds: 5   # lets endpoints drain before SIGTERM
 
 serviceAccount:
@@ -72,7 +72,13 @@ envFrom: []
 
 initContainers: []
 
-startupProbe: null
+# NOT_SERVING until the database is reachable and migrated: up to 5 minutes before liveness may restart it.
+startupProbe:
+  grpc:
+    port: 8080
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 60
 readinessProbe:
   grpc:
     port: 8080
@@ -97,8 +103,8 @@ resources:
 # Pod/container hardening (restricted Pod Security Standard).
 podSecurityContext:
   runAsNonRoot: true
-  runAsUser: 100
-  runAsGroup: 101
+  runAsUser: 10001
+  runAsGroup: 10001
   seccompProfile:
     type: RuntimeDefault
 securityContext:

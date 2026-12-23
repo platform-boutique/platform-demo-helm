@@ -30,7 +30,7 @@ strategy:
   rollingUpdate:
     maxSurge: 25%
     maxUnavailable: 0   # never drop capacity during a rollout
-terminationGracePeriodSeconds: 5
+terminationGracePeriodSeconds: 20   # longer than SHUTDOWN_DRAIN_TIMEOUT_MS plus the preStop sleep
 preStopSleepSeconds: 5   # lets endpoints drain before SIGTERM
 
 serviceAccount:
@@ -64,6 +64,9 @@ env:
   OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
   SERVICE_VERSION: "{{ .Chart.AppVersion }}"
   PORT: "50051"
+  DB_POOL_MAX: "5"                      # used only with DATABASE_URL, like DB_TIMEOUT_MS
+  DB_TIMEOUT_MS: "2000"                 # checkout-service's deadlines assume this
+  SHUTDOWN_DRAIN_TIMEOUT_MS: "6000"
   PYROSCOPE_ADDR: "{{ .Values.global.monitoring.pyroscopeAddr }}"
 
 secretEnv: []
@@ -72,7 +75,13 @@ envFrom: []
 
 initContainers: []
 
-startupProbe: null
+# NOT_SERVING until the database is reachable and migrated: up to 5 minutes before liveness may restart it.
+startupProbe:
+  grpc:
+    port: 50051
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 60
 readinessProbe:
   grpc:
     port: 50051
@@ -97,8 +106,8 @@ resources:
 # Pod/container hardening (restricted Pod Security Standard).
 podSecurityContext:
   runAsNonRoot: true
-  runAsUser: 100
-  runAsGroup: 101
+  runAsUser: 10001
+  runAsGroup: 10001
   seccompProfile:
     type: RuntimeDefault
 securityContext:

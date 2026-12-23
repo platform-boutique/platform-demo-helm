@@ -30,7 +30,7 @@ strategy:
   rollingUpdate:
     maxSurge: 25%
     maxUnavailable: 0   # never drop capacity during a rollout
-terminationGracePeriodSeconds: 30
+terminationGracePeriodSeconds: 40   # the service drains for up to 25 s after the preStop sleep
 preStopSleepSeconds: 5   # lets endpoints drain before SIGTERM
 
 serviceAccount:
@@ -65,13 +65,19 @@ env:
   PORT: "8080"
   ENABLE_PROFILING: "1"
   PYROSCOPE_ADDR: "{{ .Values.global.monitoring.pyroscopeAddr }}"
-  PRODUCT_CATALOG_SERVICE_ADDR: "product-catalog-service:3550"
-  CURRENCY_SERVICE_ADDR: "currency-service:7000"
-  CART_SERVICE_ADDR: "cart-service:7070"
-  RECOMMENDATION_SERVICE_ADDR: "recommendation-service:8080"
-  CHECKOUT_SERVICE_ADDR: "checkout-service:5050"
-  SHIPPING_SERVICE_ADDR: "shipping-service:50051"
-  AD_SERVICE_ADDR: "ad-service:9555"
+  PRODUCT_CATALOG_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "product-catalog-service" "port" 3550) }}'
+  CURRENCY_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "currency-service" "port" 7000) }}'
+  CART_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "cart-service" "port" 7070) }}'
+  RECOMMENDATION_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "recommendation-service" "port" 8080) }}'
+  CHECKOUT_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "checkout-service" "port" 5050) }}'
+  SHIPPING_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "shipping-service" "port" 50051) }}'
+  AD_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "ad-service" "port" 9555) }}'
+  # Optional in the code (unset = <service>:<port>, which only resolves in one shared namespace); set so they follow the namespaces too.
+  REVIEW_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "review-service" "port" 8084) }}'
+  ORDER_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "order-service" "port" 8085) }}'
+  USER_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "user-service" "port" 8086) }}'
+  INVENTORY_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "inventory-service" "port" 8087) }}'
+  EMAIL_SERVICE_ADDR: '{{ include "platform-common.address" (dict "ctx" . "app" "email-service" "port" 8080) }}'
 
 secretEnv: []
 extraEnv: []
@@ -111,8 +117,8 @@ resources:
 # Pod/container hardening (restricted Pod Security Standard).
 podSecurityContext:
   runAsNonRoot: true
-  runAsUser: 100
-  runAsGroup: 101
+  runAsUser: 10001
+  runAsGroup: 10001
   seccompProfile:
     type: RuntimeDefault
 securityContext:
