@@ -31,13 +31,15 @@ namespaces:
   # The shop (INFRA-PLAN MT-1): per environment one namespace per service (<env>-<app>), one for Kafka (<env>-kafka, chart strimzi-kafka)
   # and one for the waypoint (<env>-waypoint, empty until the mesh rules arrive). `profile` is the namespace type: the Kyverno rule set,
   # the quota and the mesh enrolment follow from it (policies/). The databases of the cluster (product-catalog-db, cart-redis) live in the
-  # namespace of the one service that uses them. The tenant places the pods on the environment's node pool.
+  # namespace of the one service that uses them. The tenant places the pods on the environment's node pool. <env>-db-bootstrap is not a
+  # service: it is the Job that creates the databases in the environment's RDS (chart db-bootstrap), under the same rules as a service.
   # The policies read this list (which namespaces are policed is generated from it); CI checks it against envs/<env>/workloads.yaml,
   # the AppProjects and the gateway routes.
   - { name: dev-ad-service, podSecurity: restricted, profile: workload, tenant: dev }
   - { name: dev-cart-service, podSecurity: restricted, profile: workload, tenant: dev }
   - { name: dev-checkout-service, podSecurity: restricted, profile: workload, tenant: dev }
   - { name: dev-currency-service, podSecurity: restricted, profile: workload, tenant: dev }
+  - { name: dev-db-bootstrap, podSecurity: restricted, profile: workload, tenant: dev }
   - { name: dev-email-service, podSecurity: restricted, profile: workload, tenant: dev }
   - { name: dev-frontend, podSecurity: restricted, profile: workload, tenant: dev }
   - { name: dev-inventory-service, podSecurity: restricted, profile: workload, tenant: dev }
@@ -55,6 +57,7 @@ namespaces:
   - { name: stage-cart-service, podSecurity: restricted, profile: workload, tenant: stage }
   - { name: stage-checkout-service, podSecurity: restricted, profile: workload, tenant: stage }
   - { name: stage-currency-service, podSecurity: restricted, profile: workload, tenant: stage }
+  - { name: stage-db-bootstrap, podSecurity: restricted, profile: workload, tenant: stage }
   - { name: stage-email-service, podSecurity: restricted, profile: workload, tenant: stage }
   - { name: stage-frontend, podSecurity: restricted, profile: workload, tenant: stage }
   - { name: stage-inventory-service, podSecurity: restricted, profile: workload, tenant: stage }
@@ -72,6 +75,7 @@ namespaces:
   - { name: prod-cart-service, podSecurity: restricted, profile: workload, tenant: prod }
   - { name: prod-checkout-service, podSecurity: restricted, profile: workload, tenant: prod }
   - { name: prod-currency-service, podSecurity: restricted, profile: workload, tenant: prod }
+  - { name: prod-db-bootstrap, podSecurity: restricted, profile: workload, tenant: prod }
   - { name: prod-email-service, podSecurity: restricted, profile: workload, tenant: prod }
   - { name: prod-frontend, podSecurity: restricted, profile: workload, tenant: prod }
   - { name: prod-inventory-service, podSecurity: restricted, profile: workload, tenant: prod }

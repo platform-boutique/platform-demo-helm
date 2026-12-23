@@ -8,6 +8,9 @@
 - { app: dev-kafka,        chart: strimzi-kafka,    namespace: dev-kafka }
 - { app: stage-kafka,      chart: strimzi-kafka,    namespace: stage-kafka }
 - { app: prod-kafka,       chart: strimzi-kafka,    namespace: prod-kafka }
+# The databases and database users of an environment inside its RDS (chart db-bootstrap). Only the environments whose database Terraform
+# creates (stacks/platform data_environments, today dev): for stage or prod add the line here and clusters/main/values/<env>-db-bootstrap.yaml.
+- { app: dev-db-bootstrap, chart: db-bootstrap,     namespace: dev-db-bootstrap }
 # Observability of stage and prod (INFRA-PLAN 5.8): one chart, one instance per stack; dev has none.
 - { app: stage-observability, chart: observability, namespace: stage-monitoring }
 - { app: prod-observability,  chart: observability, namespace: prod-monitoring }

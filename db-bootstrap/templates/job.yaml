@@ -1,0 +1,80 @@
+{{- /*
+Argo CD runs the Job as a Sync hook: after the Secrets of wave 0 exist, on every sync (a Job cannot be changed in place, so a hook is
+deleted and created again). Kyverno places it on the environment's pool, the only one the database admits.
+*/ -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "dbb.name" . }}
+  namespace: {{ include "dbb.ns" . }}
+  labels: {{- include "dbb.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dbb.name" . }}
+  namespace: {{ include "dbb.ns" . }}
+  labels: {{- include "dbb.labels" . | nindent 4 }}
+data:
+  bootstrap.sh: |
+    {{- .Files.Get "files/bootstrap.sh" | nindent 4 }}
+  databases: |
+    {{- range .Values.databases }}
+    {{ .database }} {{ .user }} /passwords/{{ .secret }}
+    {{- end }}
+  # public: the certificate authorities of RDS in this region
+  rds-ca.crt: |
+    {{- .Files.Get "files/rds-ca-us-east-1.crt" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "dbb.name" . }}
+  namespace: {{ include "dbb.ns" . }}
+  labels: {{- include "dbb.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: {{ .Values.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels: {{- include "dbb.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "dbb.name" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: bootstrap
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          command: ["/bin/sh", "/bootstrap/bootstrap.sh"]
+          env:
+            - { name: PGHOST, valueFrom: { secretKeyRef: { name: {{ include "dbb.name" . }}, key: host } } }
+            - { name: PGPORT, valueFrom: { secretKeyRef: { name: {{ include "dbb.name" . }}, key: port } } }
+            - { name: PGUSER, valueFrom: { secretKeyRef: { name: {{ include "dbb.name" . }}-master, key: username } } }
+            - { name: PGPASSWORD, valueFrom: { secretKeyRef: { name: {{ include "dbb.name" . }}-master, key: password } } }
+            - { name: PGDATABASE, value: postgres }
+            - { name: PGSSLMODE, value: verify-full }
+            - { name: PGSSLROOTCERT, value: /bootstrap/rds-ca.crt }
+            - { name: PGCONNECT_TIMEOUT, value: "10" }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: bootstrap, mountPath: /bootstrap, readOnly: true }
+            - { name: passwords, mountPath: /passwords, readOnly: true }
+      volumes:
+        - name: bootstrap
+          configMap: { name: {{ include "dbb.name" . }} }
+        - name: passwords
+          secret: { secretName: {{ include "dbb.name" . }} }

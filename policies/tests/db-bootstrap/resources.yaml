@@ -1,0 +1,159 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: job
+  namespace: dev-db-bootstrap
+  labels: {app.kubernetes.io/name: db-bootstrap}
+  ownerReferences:
+  - {apiVersion: batch/v1, kind: Job, name: db-bootstrap, uid: '1'}
+spec:
+  serviceAccountName: db-bootstrap
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  containers:
+  - name: bootstrap
+    image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: other-service-account
+  namespace: dev-db-bootstrap
+  labels: {app.kubernetes.io/name: db-bootstrap}
+  ownerReferences:
+  - {apiVersion: batch/v1, kind: Job, name: db-bootstrap, uid: '1'}
+spec:
+  serviceAccountName: frontend
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  containers:
+  - name: bootstrap
+    image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unlisted-name
+  namespace: dev-db-bootstrap
+  labels: {app.kubernetes.io/name: db-admin}
+  ownerReferences:
+  - {apiVersion: batch/v1, kind: Job, name: db-bootstrap, uid: '1'}
+spec:
+  serviceAccountName: db-admin
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  containers:
+  - name: bootstrap
+    image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: image-by-tag
+  namespace: dev-db-bootstrap
+  labels: {app.kubernetes.io/name: db-bootstrap}
+  ownerReferences:
+  - {apiVersion: batch/v1, kind: Job, name: db-bootstrap, uid: '1'}
+spec:
+  serviceAccountName: db-bootstrap
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  containers:
+  - name: bootstrap
+    image: postgres:17-alpine
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: writable-rootfs
+  namespace: dev-db-bootstrap
+  labels: {app.kubernetes.io/name: db-bootstrap}
+  ownerReferences:
+  - {apiVersion: batch/v1, kind: Job, name: db-bootstrap, uid: '1'}
+spec:
+  serviceAccountName: db-bootstrap
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  containers:
+  - name: bootstrap
+    image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: false}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: token-mounted
+  namespace: dev-db-bootstrap
+  labels: {app.kubernetes.io/name: db-bootstrap}
+  ownerReferences:
+  - {apiVersion: batch/v1, kind: Job, name: db-bootstrap, uid: '1'}
+spec:
+  serviceAccountName: db-bootstrap
+  automountServiceAccountToken: true
+  restartPolicy: Never
+  containers:
+  - name: bootstrap
+    image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prod-pool
+  namespace: dev-db-bootstrap
+  labels: {app.kubernetes.io/name: db-bootstrap}
+  ownerReferences:
+  - {apiVersion: batch/v1, kind: Job, name: db-bootstrap, uid: '1'}
+spec:
+  serviceAccountName: db-bootstrap
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  containers:
+  - name: bootstrap
+    image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+  tolerations:
+  - {key: platform.demo/pool, operator: Equal, value: prod, effect: NoSchedule}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: passwords, namespace: dev-db-bootstrap}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: aws-parameter-store-dev}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: master, namespace: dev-db-bootstrap}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: aws-secrets-manager-dev}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: prod-master, namespace: dev-db-bootstrap}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: aws-secrets-manager-prod}

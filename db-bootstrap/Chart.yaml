@@ -1,0 +1,10 @@
+apiVersion: v2
+name: db-bootstrap
+description: >-
+  A Job that creates the database and the database user of every service inside one environment's RDS instance, with the Secrets it needs
+  and its network rule. Run by Argo CD on every sync; safe to run again.
+type: application
+version: 0.1.0
+appVersion: "17"
+kubeVersion: ">=1.27.0-0"
+keywords: [platform-demo, database]

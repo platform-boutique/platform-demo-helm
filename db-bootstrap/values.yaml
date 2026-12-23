@@ -1,0 +1,46 @@
+# One environment's databases. Installed once per environment with a database as an add-on (clusters/main/addons.yaml: dev-db-bootstrap)
+# into the namespace <env>-db-bootstrap, values in clusters/main/values/<env>-db-bootstrap.yaml. INFRA-PLAN 5.7 (DB-2, DB-6, DB-7).
+
+# dev | stage | prod. Names the secret stores, the parameter paths (<ssmPrefix>/<env>/...) and the database whose master secret is read.
+environment: dev
+
+image:
+  repository: postgres
+  # postgres:17-alpine, only used for its psql client
+  digest: "sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"
+
+# Prefix of every parameter (the same as external-secrets-config `ssmPrefix` and Terraform `secrets_parameter_prefix`).
+ssmPrefix: /platform-demo
+
+# How often the Secrets are read again from AWS. RDS rotates the master password every 7 days.
+refreshInterval: 1h
+
+# The master password is in the Secrets Manager secret RDS manages (rds!db-<random id>). It is found by name pattern and by the tag
+# Terraform puts on it, platform.demo/db=<clusterName>-<env> (the same pattern as Backstage's, external-secrets-config).
+masterSecret:
+  nameRegexp: "^rds!db-"
+  clusterName: platform-demo
+
+# One database and one login role per service; the role owns its database and nobody else may connect to it (DB-2).
+#   secret    <ssmPrefix>/<env>/<secret>/postgres-password is the role's password (SecureString, typed by hand)
+#   database, user   the names the service's DATABASE_URL uses
+databases:
+  - { secret: product-catalog-db, database: product_catalog, user: catalog_user }
+  - { secret: review-db,          database: reviews,         user: reviews }
+  - { secret: user-db,            database: users,           user: users }
+  - { secret: order-db,           database: orders,          user: orders }
+  - { secret: inventory-db,       database: inventory,       user: inventory }
+  - { secret: email-db,           database: email,           user: email }
+  - { secret: payment-db,         database: payment,         user: payment }
+
+# The VPC: the database has a private address in it. The pod CIDR is separate, so this opens nothing inside the cluster.
+vpcCidr: 10.0.0.0/16
+
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }
+
+# Attempts before the Job fails (the delay between them doubles from 10 s), and the longest one run may take, waiting for the
+# Secrets included.
+backoffLimit: 6
+activeDeadlineSeconds: 900
